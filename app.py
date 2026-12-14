@@ -23,6 +23,12 @@ from data_loader import (
 from replan import ReplanError, replan_schedule
 from scheduler import generate_schedule, default_schedule_start
 from validator import as_text, get_field, validate_schedule
+from workload import (
+    DEFAULT_WEEKLY_HOURS_PER_MACHINE,
+    build_weekly_load,
+    count_excluded_operations,
+    summarize_trial,
+)
 
 
 ROOT = Path(__file__).resolve().parent
@@ -70,6 +76,7 @@ def init_state() -> None:
         "previous_issues": None,
         "flash": "",
         "last_changes": None,
+        "what_if_report": None,
     }
     for key, value in defaults.items():
         if key not in st.session_state:
@@ -85,6 +92,7 @@ def reset_schedule() -> None:
     st.session_state.previous_schedule = None
     st.session_state.previous_issues = None
     st.session_state.last_changes = None
+    st.session_state.what_if_report = None
 
 
 def replace_schedule(result: list[dict], issues, version: str, message: str, changes=None) -> None:
@@ -95,6 +103,7 @@ def replace_schedule(result: list[dict], issues, version: str, message: str, cha
     st.session_state.version = version
     st.session_state.flash = message
     st.session_state.last_changes = changes
+    st.session_state.what_if_report = None
     st.rerun()
 
 
@@ -235,6 +244,254 @@ def render_data_tab() -> None:
         return
     selected = st.selectbox("选择数据表", options, format_func=lambda key: table_labels[key])
     st.dataframe(pd.DataFrame(data.get(selected, [])), hide_index=True)
+
+
+LOAD_STATUS_LABELS = {
+    "normal": "正常",
+    "high": "高负荷（≥90%）",
+    "overload": "超载",
+    "unconfigured": "未设产能",
+    "missing_machines": "未匹配设备类别",
+}
+
+
+def render_load_section(schedule: list[dict], data: dict) -> None:
+    st.subheader("工序类别周负荷")
+    weekly_hours = st.number_input(
+        "每台设备每周可用工时",
+        min_value=0.0,
+        max_value=168.0,
+        value=DEFAULT_WEEKLY_HOURS_PER_MACHINE,
+        step=5.0,
+        help="默认 120 小时 = 20 小时/天 × 6 天，只是可修改的演示口径；0 表示只统计负荷，不计算负荷率。",
+    )
+    try:
+        load_rows = build_weekly_load(schedule, data, weekly_hours)
+    except ValueError as exc:
+        st.error(str(exc))
+        return
+
+    excluded_count = count_excluded_operations(schedule)
+    if excluded_count:
+        st.warning(
+            f"另有 {excluded_count} 条未安排、缺少起止时间或时间无效的工序未计入负荷；"
+            "请先在“校验与延期”和排产明细中处理，避免低估实际工作量。"
+        )
+    if not load_rows:
+        st.warning("当前没有可统计的已安排工序。")
+        return
+
+    overload = [row for row in load_rows if row["status"] == "overload"]
+    high = [row for row in load_rows if row["status"] == "high"]
+    missing = [row for row in load_rows if row["status"] == "missing_machines"]
+    total_load = sum(row["load_hours"] for row in load_rows)
+    week_count = len({row["week"] for row in load_rows})
+
+    col1, col2, col3, col4 = st.columns(4)
+    col1.metric("统计周数", week_count)
+    col2.metric("总占用工时", f"{total_load:.1f} h")
+    col3.metric("超载类别周", len(overload))
+    col4.metric("高负荷类别周", len(high))
+
+    table_rows = []
+    for row in load_rows:
+        utilization = row["utilization"]
+        overload_hours = row["overload_hours"]
+        table_rows.append(
+            {
+                "周": row["week"],
+                "日期范围": row["period"],
+                "工序类别": row["machine_group"],
+                "负荷工时": f"{row['load_hours']:.1f}",
+                "设备数": row["machine_count"],
+                "产能工时": (
+                    f"{row['capacity_hours']:.1f}" if row["machine_count"] else "未匹配"
+                ),
+                "负荷率": f"{utilization:.0%}" if utilization is not None else "—",
+                "超载工时": (
+                    f"{overload_hours:.1f}" if overload_hours is not None else "—"
+                ),
+                "订单数": row["order_count"],
+                "状态": LOAD_STATUS_LABELS.get(row["status"], row["status"]),
+            }
+        )
+    st.dataframe(pd.DataFrame(table_rows), hide_index=True)
+
+    chart_df = pd.DataFrame(load_rows)
+    fig = px.bar(
+        chart_df,
+        x="period",
+        y="load_hours",
+        color="machine_group",
+        barmode="group",
+        hover_data={
+            "week": True,
+            "machine_group": False,
+            "load_hours": ":.1f",
+            "machine_count": True,
+            "capacity_hours": ":.1f",
+            "order_count": True,
+        },
+        labels={"period": "周（周一至周日）", "load_hours": "负荷工时", "machine_group": "工序类别"},
+    )
+    fig.update_layout(height=380, legend_title_text="工序类别")
+    st.plotly_chart(fig)
+
+    for row in overload[:6]:
+        st.error(
+            f"{row['week']} {row['machine_group']}：负荷 {row['load_hours']:.1f}h，"
+            f"产能 {row['capacity_hours']:.1f}h，超载 {row['overload_hours']:.1f}h。"
+        )
+    if len(overload) > 6:
+        st.caption(f"另有 {len(overload) - 6} 个超载类别周，请查看上表。")
+    if high:
+        st.warning(f"有 {len(high)} 个“周 × 工序类别”负荷率达到 90% 以上，请提前关注产能。")
+    if missing:
+        st.warning(f"有 {len(missing)} 个类别未匹配到设备清单，无法计算设备数量和产能。")
+    if weekly_hours == 0:
+        st.info("当前只显示负荷工时；把“每台设备每周可用工时”调大后可查看负荷率。")
+    elif not overload and not high and not missing:
+        st.success("按当前填写的周产能口径，未发现高负荷或超载类别。")
+
+    st.caption(
+        "统计口径：按任务开始/结束的自然时长跨周分摊，周一为一周起点；"
+        "周产能 = 类别设备数 × 每台周可用工时。设备类别按 machines.machine_group "
+        "的原始字符串分组，组合类别不拆分、不与其他类别合并。"
+        "当前初始排产和重排均按设备、人员连续可用时间估算，负荷也按自然时长计算；"
+        "正式接入班次、节假日和保养日历前仅作演示。周产能未扣除人员资格和效率差异，"
+        "只用于粗粒度预警，不能替代逐台设备详细排产。"
+    )
+
+
+def render_trial_section(schedule: list[dict], data: dict) -> None:
+    st.divider()
+    st.subheader("新订单接单试算（不覆盖当前计划）")
+    product_ids = sorted({
+        as_text(get_field(operation, "product_id"))
+        for operation in data.get("operations", [])
+        if as_text(get_field(operation, "product_id"))
+    })
+    default_due = datetime.now().replace(hour=18, minute=0, second=0, microsecond=0) + timedelta(days=7)
+
+    with st.form("what_if_order_form"):
+        col1, col2, col3 = st.columns(3)
+        order_id = col1.text_input("试算订单编号", value="TRIAL-DEMO-001")
+        product_id = col2.selectbox("试算产品/图号", options=product_ids)
+        quantity = col3.number_input("试算数量", min_value=1, value=1)
+        col4, col5 = st.columns(2)
+        due_date = col4.datetime_input("试算客户交期", value=default_due)
+        baseline = col5.datetime_input("试算重排基准时间", value=st.session_state.schedule_start)
+        priority = st.number_input("试算优先级（越大越优先）", min_value=0, value=10)
+        submitted = st.form_submit_button("仅试算，不替换计划")
+
+    if submitted:
+        order_id = order_id.strip()
+        st.session_state.what_if_report = None
+        if not order_id:
+            st.error("请填写试算订单编号。")
+            return
+        event = {
+            "type": "urgent_order",
+            "order": {
+                "order_id": order_id,
+                "product_id": product_id,
+                "quantity": quantity,
+                "priority": priority,
+                "due_date": due_date.isoformat(),
+                "status": "未开始",
+            },
+        }
+        try:
+            result = replan_schedule(
+                deepcopy(schedule),
+                event,
+                data,
+                {"replan_time": baseline, "version": "what_if"},
+            )
+        except Exception as exc:
+            st.error(f"试算失败：{exc}")
+            with st.expander("详细报错（开发排查用）"):
+                st.code(traceback.format_exc())
+            return
+
+        if not result.success:
+            report = {
+                "success": False,
+                "order_id": order_id,
+                "message": result.message,
+                "errors": list(result.issues.errors),
+                "plan_version": st.session_state.version,
+            }
+        else:
+            report = {
+                "success": True,
+                "order_id": order_id,
+                "message": result.message,
+                "summary": summarize_trial(result, order_id),
+                "changes": len(result.changes),
+                "new_late_orders": list(result.new_late_orders),
+                "plan_version": st.session_state.version,
+                "errors": [],
+            }
+        st.session_state.what_if_report = report
+
+    report = st.session_state.what_if_report
+    if not report:
+        st.caption("试算只生成临时结果，不会改变当前排产、版本号或撤销记录。")
+        return
+
+    if not report["success"]:
+        st.error(f"试算未通过：{report['message']} 当前计划未改变。")
+        if report.get("errors"):
+            st.dataframe(issue_dataframe(report["errors"]), hide_index=True)
+    else:
+        summary = report["summary"]
+        order_id = report["order_id"]
+        other_late = [value for value in report["new_late_orders"] if value != order_id]
+        complete = (
+            summary["found"]
+            and summary["total_operations"] > 0
+            and summary["scheduled_operations"] == summary["total_operations"]
+        )
+        if not complete:
+            st.warning("试算订单未能完整安排，需要人工调整或核实工艺路线；当前计划未改变。")
+        elif summary["late"] or other_late:
+            details = []
+            if summary["late"]:
+                details.append(f"试算订单预计延期 {summary['delay_hours']:.1f} 小时")
+            if other_late:
+                details.append("其他订单新增延期：" + "、".join(other_late))
+            st.warning("可以生成临时计划，但存在交付风险：" + "；".join(details) + "。当前计划未改变。")
+        else:
+            st.success("试算订单可完整排入，且未发现该订单或其他订单新增延期。当前计划未改变。")
+
+        col1, col2, col3, col4 = st.columns(4)
+        col1.metric(
+            "试算工序",
+            f"{summary['scheduled_operations']}/{summary['total_operations']}",
+        )
+        col2.metric("试算订单延期", f"{summary['delay_hours']:.1f} h")
+        col3.metric("牵动原计划工序", report["changes"])
+        col4.metric(
+            "试算最新完成",
+            summary["latest_end"][5:16].replace("T", " ") if summary["latest_end"] else "—",
+        )
+        if report["new_late_orders"]:
+            st.caption("新增延期订单：" + "、".join(report["new_late_orders"]))
+
+    st.caption(
+        f"当前页面计划仍为 {report['plan_version']}。以上只是基于现有数据、规则和 "
+        "重排基准时间的 What-if 结果，不构成正式交期承诺；如需采用，请使用“紧急插单”。"
+    )
+
+
+def render_capacity_tab() -> None:
+    schedule = st.session_state.schedule
+    if not schedule:
+        st.info("请先生成基础排产，再查看负荷或进行接单试算。")
+        return
+    render_load_section(schedule, st.session_state.data)
+    render_trial_section(schedule, st.session_state.data)
 
 
 def render_urgent_tab() -> None:
@@ -415,6 +672,7 @@ def main() -> None:
                 st.session_state.previous_schedule = None
                 st.session_state.previous_issues = None
                 st.session_state.last_changes = None
+                st.session_state.what_if_report = None
                 st.rerun()
             except Exception as exc:
                 st.error(f"排产失败：{exc}")
@@ -447,6 +705,7 @@ def main() -> None:
                 st.session_state.version = "v1"
                 st.session_state.previous_schedule = None
                 st.session_state.previous_issues = None
+                st.session_state.what_if_report = None
                 st.rerun()
 
     schedule = st.session_state.schedule
@@ -471,7 +730,7 @@ def main() -> None:
         ):
             st.dataframe(pd.DataFrame(changes["changes"]), hide_index=True)
 
-    tabs = st.tabs(["排产明细", "设备甘特图", "校验与延期", "紧急插单", "设备故障", "数据预览"])
+    tabs = st.tabs(["排产明细", "设备甘特图", "校验与延期", "紧急插单", "设备故障", "周负荷与接单", "数据预览"])
     with tabs[0]:
         render_schedule_tab()
     with tabs[1]:
@@ -483,6 +742,8 @@ def main() -> None:
     with tabs[4]:
         render_failure_tab()
     with tabs[5]:
+        render_capacity_tab()
+    with tabs[6]:
         render_data_tab()
 
 
