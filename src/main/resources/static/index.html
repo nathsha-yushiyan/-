@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0a0d12">
+    <title>订单与交期 · 机加智能排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/orders.css">
+</head>
+<body>
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-mark">AI</div>
+            <div>
+                <div class="brand-title">机加智能排产</div>
+                <div class="brand-sub">MACHINING APS</div>
+            </div>
+        </div>
+        <nav class="nav" aria-label="主导航">
+            <button class="nav-item soon" data-module="交付总览"><svg class="icon"><use href="#i-dashboard"/></svg><span>交付总览</span><span class="nav-stage">M2</span></button>
+            <button class="nav-item soon" data-module="排产甘特图"><svg class="icon"><use href="#i-gantt"/></svg><span>排产甘特图</span><span class="nav-stage">M2</span></button>
+            <button class="nav-item active" aria-current="page"><svg class="icon"><use href="#i-orders"/></svg><span>订单与交期</span></button>
+            <button class="nav-item soon" data-module="产线与工序预设"><svg class="icon"><use href="#i-edit"/></svg><span>产线与工序预设</span><span class="nav-stage">M2</span></button>
+            <button class="nav-item soon" data-module="产能与人员"><svg class="icon"><use href="#i-capacity"/></svg><span>产能与人员</span><span class="nav-stage">M2</span></button>
+            <button class="nav-item soon" data-module="异常模拟与重排"><svg class="icon"><use href="#i-scenario"/></svg><span>异常模拟与重排</span><span class="nav-stage">M2</span></button>
+            <button class="nav-item soon" data-module="报工与追溯"><svg class="icon"><use href="#i-report"/></svg><span>报工与追溯</span><span class="nav-stage">M3</span></button>
+        </nav>
+        <div class="side-foot">
+            <span class="status-dot"></span>Spring Boot + MySQL<br>
+            订单数据统一保存 · 刷新不丢失<br>
+            排产版本与报工功能分阶段接入
+        </div>
+    </aside>
+
+    <main class="main">
+        <header class="topbar">
+            <div>
+                <h1 class="page-title" id="pageTitle">订单与交期</h1>
+                <p class="page-sub" id="pageSub">管理客户订单、生产编号和工艺快照；保存订单不会自动覆盖已发布计划。</p>
+            </div>
+            <div class="top-actions">
+                <div class="demo-date" id="todayLabel">正式 MVP · 内网试运行</div>
+                <button class="btn" id="refreshBtn" title="刷新订单"><svg class="icon"><use href="#i-refresh"/></svg><span>刷新</span></button>
+                <button class="btn primary" id="newOrderBtn"><svg class="icon"><use href="#i-plus"/></svg><span>新增订单</span></button>
+            </div>
+        </header>
+
+        <div class="content">
+            <section class="card orders-card">
+                <div class="card-head">
+                    <div>
+                        <div class="card-title"><span class="bar"></span>订单列表</div>
+                        <div class="card-sub" id="resultSummary">正在读取订单…</div>
+                    </div>
+                    <button class="btn small" id="resetFiltersBtn">重置筛选</button>
+                </div>
+                <div class="order-filter-body">
+                    <div class="toolbar order-toolbar">
+                        <label class="search">
+                            <svg class="icon"><use href="#i-search"/></svg>
+                            <input id="keywordInput" type="search" placeholder="搜索生产编号、客户订单号或产品" autocomplete="off" aria-label="搜索订单">
+                        </label>
+                        <div class="filter-tabs" id="statusTabs" role="tablist" aria-label="订单状态">
+                            <button class="filter-tab active" data-status="" role="tab">全部</button>
+                            <button class="filter-tab" data-status="OPEN" role="tab">待处理</button>
+                            <button class="filter-tab" data-status="IN_PROGRESS" role="tab">进行中</button>
+                            <button class="filter-tab" data-status="COMPLETED" role="tab">已完成</button>
+                        </div>
+                        <!-- L1: add due date range inputs here and include them in API query parameters. -->
+                        <label class="page-size-control">
+                            <span>每页</span>
+                            <select class="select" id="pageSizeSelect" aria-label="每页订单数">
+                                <option value="10">10</option>
+                                <option value="20" selected>20</option>
+                                <option value="50">50</option>
+                            </select>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="table-wrap orders-table-wrap">
+                    <table class="data-table orders-table">
+                        <thead>
+                        <tr>
+                            <th>生产编号 / 客户订单</th>
+                            <th>产品与工艺</th>
+                            <th>数量 / 末道工序进度</th>
+                            <th>交期</th>
+                            <th>状态</th>
+                            <th>物料 / 程序</th>
+                            <th>操作</th>
+                        </tr>
+                        </thead>
+                        <tbody id="orderTableBody">
+                        <tr><td colspan="7" class="empty">正在读取订单…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="order-cards" id="orderCards"></div>
+
+                <div class="pagination-bar">
+                    <span class="page-info" id="pageInfo">—</span>
+                    <div class="pagination-actions">
+                        <button class="btn small" id="prevPageBtn">上一页</button>
+                        <span class="page-number" id="pageNumber">1 / 1</span>
+                        <button class="btn small" id="nextPageBtn">下一页</button>
+                    </div>
+                </div>
+            </section>
+            <p class="footer-note">当前种子全部为虚拟数据，不包含真实客户、订单编号或工艺参数。<br>订单工序在下单时形成快照；工艺模板后续修改不会静默改变已有订单。</p>
+        </div>
+    </main>
+</div>
+
+<nav class="mobile-nav" aria-label="手机端导航">
+    <div class="mobile-nav-in">
+        <button class="mobile-tab soon" data-module="交付总览"><svg class="icon"><use href="#i-dashboard"/></svg><span>总览</span></button>
+        <button class="mobile-tab soon" data-module="排产甘特图"><svg class="icon"><use href="#i-gantt"/></svg><span>甘特</span></button>
+        <button class="mobile-tab active" aria-current="page"><svg class="icon"><use href="#i-orders"/></svg><span>订单</span></button>
+        <button class="mobile-tab soon" data-module="产能与人员"><svg class="icon"><use href="#i-capacity"/></svg><span>负荷</span></button>
+        <button class="mobile-tab soon" data-module="报工与追溯"><svg class="icon"><use href="#i-report"/></svg><span>报工</span></button>
+    </div>
+</nav>
+
+<dialog id="modal" aria-labelledby="modalTitle">
+    <div id="modalContent"></div>
+</dialog>
+<div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-gantt" viewBox="0 0 24 24"><path d="M4 5h16M4 12h10M4 19h7"/><path d="M8 8h8M11 15h9"/></symbol>
+    <symbol id="i-orders" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></symbol>
+    <symbol id="i-capacity" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+    <symbol id="i-scenario" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></symbol>
+    <symbol id="i-report" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.34 5.66"/><path d="M20 4v7h-7"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-warning" viewBox="0 0 24 24"><path d="M12 3 2 21h20z"/><path d="M12 9v5M12 18h.01"/></symbol>
+</svg>
+<script src="/app.js" defer></script>
+</body>
+</html>
