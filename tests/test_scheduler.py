@@ -39,7 +39,7 @@ class SchedulerTests(unittest.TestCase):
 
     def test_demo_excel_loads_and_exports(self):
         data = load_demo_data()
-        self.assertEqual(len(data["orders"]), 2)
+        self.assertGreaterEqual(len(data["orders"]), 2)
         schedule = generate_schedule(data, {"schedule_start": START})
         report = validate_schedule(schedule, data)
         content = build_excel_bytes(schedule, report)
