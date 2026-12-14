@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import traceback
 from copy import deepcopy
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -26,6 +27,8 @@ from validator import as_text, get_field, validate_schedule
 
 ROOT = Path(__file__).resolve().parent
 TEMPLATE_PATH = ROOT / "data" / "import_template.xlsx"
+OUTPUT_DIR = ROOT / "output"
+EXCEL_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 SCREEN_COLUMNS = {
     "order_id": "生产编号/订单",
@@ -103,6 +106,40 @@ def schedule_dataframe(rows: list[dict]) -> pd.DataFrame:
     return df[columns].rename(columns=SCREEN_COLUMNS)
 
 
+def style_schedule(df: pd.DataFrame):
+    """明细表着色：延期行标红，无法安排行标灰，便于一眼看出问题。"""
+    if df.empty:
+        return df
+
+    def apply_row(row: pd.Series) -> list[str]:
+        late = False
+        if "延期小时" in row.index:
+            try:
+                late = float(row["延期小时"]) > 0
+            except (TypeError, ValueError):
+                late = False
+        unplaced = row.get("状态") == "无法安排"
+        if late:
+            color = "background-color: #ffe0e0"
+        elif unplaced:
+            color = "background-color: #eeeeee"
+        else:
+            color = ""
+        return [color] * len(row)
+
+    return df.style.apply(apply_row, axis=1)
+
+
+def export_schedule(rows: list[dict], issues, version: str) -> Path:
+    """把当前计划写成 Excel 存到 output/，返回保存路径。"""
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    content = build_excel_bytes(rows, issues)
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    path = OUTPUT_DIR / f"排产结果_{version}_{stamp}.xlsx"
+    path.write_bytes(content)
+    return path
+
+
 def issue_dataframe(issues) -> pd.DataFrame:
     if not issues:
         return pd.DataFrame()
@@ -124,7 +161,8 @@ def render_schedule_tab() -> None:
         row for row in schedule
         if not selected or as_text(get_field(row, "order_id")) in selected
     ]
-    st.dataframe(schedule_dataframe(filtered), hide_index=True)
+    st.dataframe(style_schedule(schedule_dataframe(filtered)), hide_index=True)
+    st.caption(f"共 {len(filtered)} 行。延期行标红，无法安排行标灰。")
 
 
 def render_gantt_tab() -> None:
@@ -365,11 +403,12 @@ def main() -> None:
         priority_first = st.checkbox("先按优先级，再按交期", value=False)
         if st.button("开始排产", type="primary"):
             try:
-                schedule = generate_schedule(
-                    st.session_state.data,
-                    {"schedule_start": schedule_start, "priority_first": priority_first},
-                )
-                issues = validate_schedule(schedule, st.session_state.data)
+                with st.spinner("正在排产，请稍候…"):
+                    schedule = generate_schedule(
+                        st.session_state.data,
+                        {"schedule_start": schedule_start, "priority_first": priority_first},
+                    )
+                    issues = validate_schedule(schedule, st.session_state.data)
                 st.session_state.schedule = schedule
                 st.session_state.issues = issues
                 st.session_state.version = "v1"
@@ -379,17 +418,28 @@ def main() -> None:
                 st.rerun()
             except Exception as exc:
                 st.error(f"排产失败：{exc}")
+                with st.expander("详细报错（开发排查用）"):
+                    st.code(traceback.format_exc())
 
         if st.session_state.schedule:
             st.header("3. 结果")
             issues = st.session_state.issues
             st.caption(f"当前版本：{st.session_state.version}")
-            excel_bytes = build_excel_bytes(st.session_state.schedule, issues)
+            if st.button("导出 Excel 到 output/"):
+                try:
+                    saved = export_schedule(
+                        st.session_state.schedule, issues, st.session_state.version
+                    )
+                    st.success(f"已保存：{saved}")
+                except Exception as exc:
+                    st.error(f"导出失败：{exc}")
+                    with st.expander("详细报错（开发排查用）"):
+                        st.code(traceback.format_exc())
             st.download_button(
-                "导出当前计划 Excel",
-                data=excel_bytes,
+                "或直接下载 Excel",
+                data=build_excel_bytes(st.session_state.schedule, issues),
                 file_name=f"排产结果_{st.session_state.version}.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                mime=EXCEL_MIME,
             )
             if st.session_state.previous_schedule is not None and st.button("撤销上次重排"):
                 st.session_state.schedule = st.session_state.previous_schedule
@@ -401,7 +451,7 @@ def main() -> None:
 
     schedule = st.session_state.schedule
     issues = st.session_state.issues
-    if schedule and issues:
+    if schedule and issues is not None:
         scheduled_count = sum(1 for row in schedule if row.get("start_time") and row.get("end_time"))
         unscheduled_count = len(schedule) - scheduled_count
         late_count = sum(1 for issue in issues if issue["issue_type"] == "LATE_ORDER")
