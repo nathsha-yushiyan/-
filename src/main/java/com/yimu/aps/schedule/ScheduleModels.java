@@ -38,8 +38,26 @@ public final class ScheduleModels {
         boolean started,
         boolean locked,
         String fixedEquipmentCode,
-        String fixedPersonCode
+        String fixedPersonCode,
+        LocalDateTime fixedStartAt
     ) {
+        public Operation(
+                int seq,
+                String name,
+                String group,
+                double setupMinutes,
+                double unitMinutes,
+                int plannedQty,
+                int completedQty,
+                boolean started,
+                boolean locked,
+                String fixedEquipmentCode,
+                String fixedPersonCode
+        ) {
+            this(seq, name, group, setupMinutes, unitMinutes, plannedQty, completedQty,
+                    started, locked, fixedEquipmentCode, fixedPersonCode, null);
+        }
+
         public boolean complete() {
             return completedQty >= plannedQty;
         }

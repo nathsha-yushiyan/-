@@ -29,6 +29,9 @@ public final class Scheduler {
     private static final long DAY_MINUTES = 1440;
     private static final List<String> SIZE_ORDER = List.of("small", "medium", "long");
 
+    private record TaskKey(long orderId, int opIndex) {
+    }
+
     private Scheduler() {
     }
 
@@ -49,11 +52,51 @@ public final class Scheduler {
         byte[][] personBlocked = calendar.blocked(
                 people.size(), personIndex, input.leave(), slot);
 
+        // 重排时先把基准计划中要求固定的工序原样占用，避免其他任务挤进它们的设备/人员时段。
+        Map<TaskKey, ScheduledTask> fixedByKey = new LinkedHashMap<>();
+        List<ScheduledTask> tasks = new ArrayList<>();
+        for (Order order : input.orders()) {
+            for (int opIndex = 0; opIndex < order.operations().size(); opIndex++) {
+                Operation operation = order.operations().get(opIndex);
+                if (operation.complete() || operation.fixedStartAt() == null) {
+                    continue;
+                }
+                Integer machine = machineIndex.get(operation.fixedEquipmentCode());
+                Integer person = personIndex.get(operation.fixedPersonCode());
+                if (machine == null || person == null) {
+                    continue;
+                }
+                int duration = (int) Math.ceil(operationDuration(operation));
+                int slotCount = Math.max(1, (int) Math.ceil(duration / (double) slot));
+                long fixedMinute = minute(operation.fixedStartAt());
+                int startIndex = SlotCalendar.lowerBound(calendar.times, fixedMinute);
+                if (startIndex >= n || calendar.times[startIndex] != fixedMinute
+                        || startIndex + slotCount > n) {
+                    continue;
+                }
+                for (int k = 0; k < slotCount; k++) {
+                    machineBusy[machine][startIndex + k] = 1;
+                    personBusy[person][startIndex + k] = 1;
+                }
+                LocalDateTime start = time(calendar.times[startIndex]);
+                LocalDateTime end = time(calendar.times[startIndex + slotCount - 1] + slot);
+                int remainingQty = Math.max(0, operation.plannedQty() - operation.completedQty());
+                boolean preferred = machines.get(machine).group().equals(operation.group());
+                ScheduledTask fixed = new ScheduledTask(
+                        order.id(), order.orderKey(), opIndex, operation.name(), operation.group(),
+                        machines.get(machine).code(), people.get(person).code(), start, end,
+                        slotCount * slot, duration, remainingQty, operation.setupMinutes(),
+                        operation.unitMinutes(), preferred, !preferred, false, true
+                );
+                tasks.add(fixed);
+                fixedByKey.put(new TaskKey(order.id(), opIndex), fixed);
+            }
+        }
+
         List<Order> sortedOrders = new ArrayList<>(input.orders());
         sortedOrders.sort(Comparator.comparing(Order::dueAt)
                 .thenComparing(Order::orderDate)
                 .thenComparing(Order::orderKey));
-        List<ScheduledTask> tasks = new ArrayList<>();
 
         for (Order order : sortedOrders) {
             List<Operation> operations = order.operations();
@@ -66,6 +109,11 @@ public final class Scheduler {
             for (int opIndex = 0; opIndex < operations.size(); opIndex++) {
                 Operation operation = operations.get(opIndex);
                 if (operation.complete()) {
+                    continue;
+                }
+                ScheduledTask fixed = fixedByKey.get(new TaskKey(order.id(), opIndex));
+                if (fixed != null) {
+                    earliest = Math.max(earliest, minute(fixed.endAt()));
                     continue;
                 }
                 int duration = (int) Math.ceil(durations[opIndex]);

@@ -8,6 +8,7 @@ import com.yimu.aps.order.OrderPersistence.OrderOperation;
 import com.yimu.aps.order.OrderPersistence.SalesOrder;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -23,6 +24,15 @@ public interface OrderMapper {
     long count(@Param("query") OrderQuery query);
 
     SalesOrder selectById(@Param("id") long id);
+
+    @Select("""
+            SELECT id, customer_order_no, production_no, product_name, qty, due_at,
+                   planned_due_at, order_date, ready_at, size_code, route_code, line_code,
+                   material_ready, program_ready, status, version
+            FROM sales_order
+            ORDER BY due_at, id
+            """)
+    List<SalesOrder> selectAllForScheduling();
 
     SalesOrder selectByProductionNo(@Param("productionNo") String productionNo);
 

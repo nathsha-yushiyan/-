@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>排产甘特图 · 机加智能排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/schedule.css">
+</head>
+<body>
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-mark">AI</div>
+            <div>
+                <div class="brand-title">机加智能排产</div>
+                <div class="brand-sub">MACHINING APS</div>
+            </div>
+        </div>
+        <nav class="nav" aria-label="主导航">
+            <a class="nav-item" href="/" style="text-decoration:none;color:inherit">
+                <span>订单与交期</span>
+            </a>
+            <a class="nav-item active" href="/schedule.html" style="text-decoration:none;color:inherit">
+                <span>排产甘特图</span>
+            </a>
+        </nav>
+        <div class="side-foot">
+            <span class="status-dot"></span>Spring Boot + MySQL<br>
+            读取订单、工艺、设备、人员与班次<br>
+            排产结果用于初赛演示，尚未发布为正式版本
+        </div>
+    </aside>
+
+    <main class="main">
+        <header class="topbar">
+            <div>
+                <h1 class="page-title">智能排产与设备甘特图</h1>
+                <p class="page-sub">按交期、工艺顺序、设备类别、人员资格、班次和停机区间生成有限产能计划。</p>
+            </div>
+            <div class="top-actions">
+                <a class="btn" href="/" style="text-decoration:none">返回订单</a>
+                <button class="btn" id="exportBtn" disabled>导出 CSV</button>
+                <button class="btn primary" id="runBtn">开始排产</button>
+            </div>
+        </header>
+
+        <div class="content">
+            <div class="error-banner" id="errorBanner" hidden></div>
+            <div class="due-banner" id="dueBanner" hidden></div>
+            <section class="metric-grid">
+                <div class="metric-card"><span>订单数</span><strong id="metricOrders">—</strong></div>
+                <div class="metric-card"><span>已安排工序</span><strong id="metricAssigned">—</strong></div>
+                <div class="metric-card"><span>无法安排</span><strong id="metricUnassigned">—</strong></div>
+                <div class="metric-card"><span>延期订单</span><strong id="metricLate">—</strong></div>
+                <div class="metric-card"><span>按时交付率</span><strong id="metricOnTime">—</strong></div>
+            </section>
+
+            <section class="card replan-card">
+                <div class="card-head">
+                    <div>
+                        <div class="card-title"><span class="bar"></span>异常模拟与重排</div>
+                        <div class="card-sub">已开工、已锁定或早于基准时间的工序会固定；其余工序重新安排。紧急单仅模拟，不写入正式订单。</div>
+                    </div>
+                </div>
+                <div class="replan-grid">
+                    <form class="replan-form" id="urgentForm">
+                        <div class="replan-title">紧急插单</div>
+                        <label>订单编号<input id="urgentOrderKey" value="URGENT-DEMO-001" required></label>
+                        <label>工艺路线<select id="urgentRoute" required></select></label>
+                        <label>数量<input id="urgentQty" type="number" min="1" value="12" required></label>
+                        <label>客户交期<input id="urgentDue" type="datetime-local" required></label>
+                        <button class="btn primary small" type="submit">紧急插单试算</button>
+                    </form>
+                    <form class="replan-form" id="failureForm">
+                        <div class="replan-title">设备故障</div>
+                        <label>故障设备<select id="failureMachine" required></select></label>
+                        <label>故障开始<input id="failureStart" type="datetime-local" required></label>
+                        <label>故障结束<input id="failureEnd" type="datetime-local" required></label>
+                        <label>原因<input id="failureReason" value="设备突发故障"></label>
+                        <button class="btn danger small" type="submit">加入故障并重排</button>
+                    </form>
+                </div>
+                <div class="comparison-box" id="comparisonBox" hidden></div>
+            </section>
+
+            <section class="card history-card">
+                <div class="card-head">
+                    <div>
+                        <div class="card-title"><span class="bar"></span>历史排产版本</div>
+                        <div class="card-sub">最近 20 次运行；点击“查看任务”可回放该版本的设备图和明细。</div>
+                    </div>
+                    <button class="btn small" id="refreshHistoryBtn">刷新历史</button>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead><tr><th>运行编号</th><th>类型</th><th>创建时间</th><th>任务数</th><th>未安排</th><th>操作</th></tr></thead>
+                        <tbody id="historyBody"><tr><td colspan="6" class="empty">正在读取历史…</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="card gantt-card">
+                <div class="card-head">
+                    <div>
+                        <div class="card-title"><span class="bar"></span>设备时间图</div>
+                        <div class="card-sub" id="ganttSub">点击“开始排产”读取 MySQL 数据并生成计划。</div>
+                    </div>
+                    <div class="gantt-legend">
+                        <span><i class="legend-preferred"></i>优先设备</span>
+                        <span><i class="legend-alternative"></i>替代设备</span>
+                    </div>
+                </div>
+                <div class="gantt-body" id="gantt">
+                    <div class="empty-state">暂无排产结果</div>
+                </div>
+            </section>
+
+            <section class="card orders-risk-card">
+                <div class="card-head">
+                    <div>
+                        <div class="card-title"><span class="bar"></span>订单交付风险</div>
+                        <div class="card-sub">延期分钟数由预计完成时间与客户交期比较得出。</div>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead><tr><th>生产编号</th><th>剩余数量</th><th>预计完成</th><th>延期分钟</th><th>风险</th></tr></thead>
+                        <tbody id="orderRiskBody"><tr><td colspan="5" class="empty">尚未排产</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="card task-card">
+                <div class="card-head">
+                    <div>
+                        <div class="card-title"><span class="bar"></span>排产明细</div>
+                        <div class="card-sub" id="taskSummary">—</div>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                        <tr><th>生产编号</th><th>工序</th><th>设备</th><th>人员</th><th>开始</th><th>结束</th><th>工时(分)</th><th>数量</th><th>标记</th></tr>
+                        </thead>
+                        <tbody id="taskBody"><tr><td colspan="9" class="empty">尚未排产</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="card report-card">
+                <div class="card-head">
+                    <div>
+                        <div class="card-title"><span class="bar"></span>简易报工与进度</div>
+                        <div class="card-sub">报工会累加订单工序的合格数量并更新状态；报废数量单独记录，不计入合格完成。</div>
+                    </div>
+                </div>
+                <form class="replan-form report-form" id="reportForm">
+                    <label class="report-operation-label">报工工序<select id="reportOperation" required></select></label>
+                    <label>合格数量<input id="reportGoodQty" type="number" min="0" value="1" required></label>
+                    <label>报废数量<input id="reportScrapQty" type="number" min="0" value="0" required></label>
+                    <label>实际分钟（可选）<input id="reportMinutes" type="number" min="0.1" step="0.1"></label>
+                    <label>实际设备（可选）<input id="reportMachine" placeholder="如 M03"></label>
+                    <label>实际人员（可选）<input id="reportPerson" placeholder="如 P01"></label>
+                    <button class="btn primary small" type="submit">提交报工</button>
+                </form>
+                <div class="comparison-box" id="reportMessage" hidden></div>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead><tr><th>生产编号</th><th>工序</th><th>合格</th><th>报废</th><th>实际分钟</th><th>设备/人员</th><th>报工时间</th></tr></thead>
+                        <tbody id="reportBody"><tr><td colspan="7" class="empty">暂无报工记录</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <p class="footer-note">当前演示数据均为虚拟数据。排产运行和报工记录保存在 MySQL；历史版本目前只支持查看任务，不支持版本对比、审批发布或回滚。</p>
+        </div>
+    </main>
+</div>
+<script src="/schedule.js"></script>
+</body>
+</html>

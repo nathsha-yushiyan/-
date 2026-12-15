@@ -48,7 +48,12 @@
             <if test="query.status != null">
                 AND o.status = #{query.status}
             </if>
-            <!-- L1: add the shared due_at range predicate here, using [dueFrom, dueTo). -->
+            <if test="query.dueFrom != null">
+                AND o.due_at &gt;= #{query.dueFrom}
+            </if>
+            <if test="query.dueTo != null">
+                AND o.due_at &lt; #{query.dueTo}
+            </if>
         </where>
     </sql>
 
@@ -56,8 +61,7 @@
         SELECT <include refid="summaryColumns"/>
         <include refid="orderFrom"/>
         <include refid="orderWhere"/>
-        <!-- L1: append a unique final tie-breaker so equal due/order-date rows cannot swap between pages. -->
-        ORDER BY o.due_at ASC, o.order_date ASC
+        ORDER BY o.due_at ASC, o.order_date ASC, o.id ASC
         LIMIT #{offset}, #{limit}
     </select>
 
