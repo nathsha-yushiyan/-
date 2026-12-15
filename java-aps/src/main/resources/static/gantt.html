@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0a0d12">
+    <title>排产甘特图 · 机加智能排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/schedule.css">
+</head>
+<body data-page="gantt">
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand"><div class="brand-mark">AI</div><div><div class="brand-title">机加智能排产</div><div class="brand-sub">MACHINING APS</div></div></div>
+        <nav class="nav" id="desktopNav" aria-label="主导航"></nav>
+        <div class="side-foot"><div id="userBox"></div><div><span class="status-dot"></span>设备与人员双资源占用<br>替代任务保留明确标记</div></div>
+    </aside>
+
+    <main class="main">
+        <header class="topbar">
+            <div><h1 class="page-title">排产甘特图</h1>
+                <p class="page-sub">查看每道工序的设备、人员和起止时间；点击任务可查看工序快照与资源方式。</p></div>
+            <div class="top-actions">
+                <a class="btn" href="/exceptions.html"><svg class="icon"><use href="#i-scenario"/></svg><span>异常登记</span></a>
+                <button class="btn primary" id="previewBtn" type="button" data-roles="ADMIN,PLANNER"><svg class="icon"><use href="#i-play"/></svg><span>重新试排</span></button>
+            </div>
+        </header>
+
+        <div class="content">
+            <section class="card gantt-card">
+                <div class="card-head gantt-head-wrap">
+                    <div class="version-controls">
+                        <div><div class="card-title"><span class="bar"></span>方案工作台</div>
+                            <div class="card-sub" id="runSummary">正在读取排产版本…</div></div>
+                        <label class="version-select-label"><span>版本</span><select class="select" id="runSelect" aria-label="选择排产版本"></select></label>
+                    </div>
+                    <div class="gantt-tools">
+                        <div class="filter-tabs" id="resourceTabs" role="tablist" aria-label="资源视图">
+                            <button class="filter-tab active" data-resource="equipment" type="button">设备</button>
+                            <button class="filter-tab" data-resource="person" type="button">人员</button>
+                        </div>
+                        <select class="select small-select" id="rangeSelect" aria-label="日期范围">
+                            <option value="all">全部日期</option>
+                            <option value="3">未来 3 天</option>
+                            <option value="7">未来 7 天</option>
+                            <option value="14">未来 14 天</option>
+                            <option value="21">未来 21 天</option>
+                        </select>
+                        <button class="btn small" id="compareBtn" type="button"><svg class="icon"><use href="#i-compare"/></svg>版本对比</button>
+                        <button class="btn small" id="csvBtn" type="button"><svg class="icon"><use href="#i-download"/></svg>导出 CSV</button>
+                        <button class="btn small" id="baselineBtn" type="button" data-roles="ADMIN,PLANNER">设为基线</button>
+                        <button class="btn small primary" id="publishBtn" type="button" data-roles="ADMIN,PLANNER">发布</button>
+                    </div>
+                </div>
+                <div class="run-subbar" id="runSubbar"></div>
+                <div class="legend gantt-legend">
+                    <span><i style="background:#ff7a1a"></i>铣削 / 加工中心</span>
+                    <span><i style="background:#4ea8ff"></i>车削</span>
+                    <span><i style="background:#b18cff"></i>钳 / 检验 / 其他</span>
+                    <span><i style="background:#2ee08a"></i>跨组替代</span>
+                    <span class="legend-tip">横向滚动可查看完整日期；左侧资源名保持固定。</span>
+                </div>
+                <div class="gantt-scroll" id="ganttScroll">
+                    <div id="ganttChart"><div class="empty">正在绘制甘特图…</div></div>
+                </div>
+                <div class="gantt-note" id="ganttNote">未分配任务会单独列出，不会从版本中丢弃。</div>
+            </section>
+
+            <section class="card unassigned-card" id="unassignedCard" hidden>
+                <div class="card-head"><div><div class="card-title"><span class="bar"></span>未排出工序</div>
+                    <div class="card-sub">这些工序需要人工核查，不能视为已安排到现场</div></div></div>
+                <div class="table-wrap"><table class="data-table">
+                    <thead><tr><th>生产编号</th><th>工序</th><th>工序组</th><th>数量</th><th>标准工时</th><th>状态</th></tr></thead>
+                    <tbody id="unassignedBody"></tbody>
+                </table></div>
+            </section>
+
+            <section class="card comparison-card" id="comparisonCard" hidden>
+                <div class="card-head"><div><div class="card-title"><span class="bar"></span>版本影响对比</div>
+                    <div class="card-sub" id="comparisonSub"></div></div>
+                    <button class="btn small ghost" id="closeComparisonBtn" type="button">收起</button></div>
+                <div class="card-body" id="comparisonBody"></div>
+            </section>
+            <p class="footer-note">时间为业务本地时间（Asia/Shanghai），按 30 分钟排产槽向上取整；已开工工序保留实际设备与人员。</p>
+        </div>
+    </main>
+</div>
+<nav class="mobile-nav" aria-label="手机端导航"><div class="mobile-nav-in" id="mobileNavIn"></div></nav>
+<div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
+<script src="/common.js" defer></script>
+<script src="/schedule-common.js" defer></script>
+<script src="/gantt.js" defer></script>
+</body>
+</html>

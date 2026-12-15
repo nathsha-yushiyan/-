@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yimu.aps.schedule.ScheduleMapper">
+
+    <select id="selectSchedulableOrders" resultType="com.yimu.aps.order.OrderPersistence$SalesOrder">
+        SELECT id, customer_order_no, production_no, product_name, qty,
+               due_at, planned_due_at, order_date, ready_at, size_code,
+               route_code, line_code, material_ready, program_ready, status, version
+        FROM sales_order
+        WHERE status IN ('OPEN', 'IN_PROGRESS')
+        ORDER BY due_at, order_date, id
+    </select>
+
+    <select id="selectSchedulableOperations"
+            resultType="com.yimu.aps.order.OrderPersistence$OrderOperation">
+        SELECT oo.id, oo.order_id, oo.seq_no, oo.operation_name, oo.operation_group,
+               oo.setup_minutes, oo.unit_minutes, oo.planned_qty, oo.completed_qty,
+               oo.scrap_qty, oo.status, oo.locked, oo.actual_start_at, oo.actual_end_at,
+               oo.actual_equipment_code, oo.actual_person_code, oo.version
+        FROM order_operation oo
+        JOIN sales_order o ON o.id = oo.order_id
+        WHERE o.status IN ('OPEN', 'IN_PROGRESS')
+        ORDER BY oo.order_id, oo.seq_no, oo.id
+    </select>
+
+    <select id="selectActiveShifts"
+            resultType="com.yimu.aps.schedule.SchedulePersistence$ShiftRow">
+        SELECT weekday, start_minute, end_minute
+        FROM weekly_shift
+        WHERE active = 1
+        ORDER BY weekday, start_minute
+    </select>
+
+    <select id="selectCalendarExceptions"
+            resultType="com.yimu.aps.schedule.SchedulePersistence$CalendarExceptionRow">
+        SELECT exception_date, working, start_minute, end_minute, note
+        FROM calendar_exception
+        WHERE exception_date BETWEEN #{fromDate} AND #{toDate}
+    </select>
+
+    <select id="selectActiveSubstitutions"
+            resultType="com.yimu.aps.schedule.SchedulePersistence$SubstitutionRow">
+        SELECT from_group, to_group, priority
+        FROM substitution_rule
+        WHERE active = 1
+        ORDER BY from_group, priority, to_group
+    </select>
+
+    <select id="selectDowntime"
+            resultType="com.yimu.aps.schedule.SchedulePersistence$DowntimeRow">
+        SELECT id, equipment_code, start_at, end_at, reason, kind, cancelled, created_at
+        FROM equipment_downtime
+        ORDER BY start_at DESC, id DESC
+    </select>
+
+    <select id="selectActiveDowntime"
+            resultType="com.yimu.aps.schedule.SchedulePersistence$DowntimeRow">
+        SELECT id, equipment_code, start_at, end_at, reason, kind, cancelled, created_at
+        FROM equipment_downtime
+        WHERE cancelled = 0
+          AND start_at &lt; #{to}
+          AND end_at &gt; #{from}
+        ORDER BY start_at, id
+    </select>
+
+    <select id="selectDowntimeById"
+            resultType="com.yimu.aps.schedule.SchedulePersistence$DowntimeRow">
+        SELECT id, equipment_code, start_at, end_at, reason, kind, cancelled, created_at
+        FROM equipment_downtime
+        WHERE id = #{id}
+    </select>
+
+    <insert id="insertDowntime">
+        INSERT INTO equipment_downtime
+            (equipment_code, start_at, end_at, reason, kind, cancelled, created_by)
+        VALUES
+            (#{row.equipmentCode}, #{row.startAt}, #{row.endAt}, #{row.reason},
+             #{row.kind}, #{row.cancelled}, #{createdBy})
+    </insert>
+
+    <update id="cancelDowntime">
+        UPDATE equipment_downtime
+        SET cancelled = 1
+        WHERE id = #{id}
+    </update>
+
+    <update id="endDowntime">
+        UPDATE equipment_downtime
+        SET end_at = #{endAt}
+        WHERE id = #{id}
+          AND cancelled = 0
+    </update>
+
+    <select id="selectLeave"
+            resultType="com.yimu.aps.schedule.SchedulePersistence$LeaveRow">
+        SELECT id, person_code, start_at, end_at, reason, cancelled, created_at
+        FROM person_leave
+        ORDER BY start_at DESC, id DESC
+    </select>
+
+    <select id="selectActiveLeave"
+            resultType="com.yimu.aps.schedule.SchedulePersistence$LeaveRow">
+        SELECT id, person_code, start_at, end_at, reason, cancelled, created_at
+        FROM person_leave
+        WHERE cancelled = 0
+          AND start_at &lt; #{to}
+          AND end_at &gt; #{from}
+        ORDER BY start_at, id
+    </select>
+
+    <select id="selectLeaveById"
+            resultType="com.yimu.aps.schedule.SchedulePersistence$LeaveRow">
+        SELECT id, person_code, start_at, end_at, reason, cancelled, created_at
+        FROM person_leave
+        WHERE id = #{id}
+    </select>
+
+    <insert id="insertLeave">
+        INSERT INTO person_leave
+            (person_code, start_at, end_at, reason, cancelled, created_by)
+        VALUES
+            (#{row.personCode}, #{row.startAt}, #{row.endAt}, #{row.reason},
+             #{row.cancelled}, #{createdBy})
+    </insert>
+
+    <update id="cancelLeave">
+        UPDATE person_leave
+        SET cancelled = 1
+        WHERE id = #{id}
+    </update>
+
+    <update id="endLeave">
+        UPDATE person_leave
+        SET end_at = #{endAt}
+        WHERE id = #{id}
+          AND cancelled = 0
+    </update>
+
+    <insert id="insertRun">
+        INSERT INTO schedule_run (
+            parent_run_id, trigger_type, status, baseline, parameters_json,
+            metrics_json, order_results_json, note, created_by
+        ) VALUES (
+            #{row.parentRunId}, #{row.triggerType}, #{row.status}, #{row.baseline},
+            #{row.parametersJson}, #{row.metricsJson}, #{row.orderResultsJson},
+            #{row.note}, #{row.createdBy}
+        )
+    </insert>
+
+    <select id="lastInsertId" resultType="long">
+        SELECT LAST_INSERT_ID()
+    </select>
+
+    <insert id="insertTask">
+        INSERT INTO schedule_task (
+            run_id, order_id, order_operation_id, op_index, equipment_code, person_code,
+            start_at, end_at, standard_minutes, scheduled_minutes, order_qty,
+            preferred, alternative, unassigned, locked
+        ) VALUES (
+            #{task.runId}, #{task.orderId}, #{task.orderOperationId}, #{task.opIndex},
+            #{task.equipmentCode}, #{task.personCode}, #{task.startAt}, #{task.endAt},
+            #{task.standardMinutes}, #{task.scheduledMinutes}, #{task.orderQty},
+            #{task.preferred}, #{task.alternative}, #{task.unassigned}, #{task.locked}
+        )
+    </insert>
+
+    <select id="selectRunById"
+            resultType="com.yimu.aps.schedule.SchedulePersistence$ScheduleRunRow">
+        SELECT id, parent_run_id, trigger_type, status, baseline, parameters_json,
+               metrics_json, order_results_json, note, created_by, created_at, published_at
+        FROM schedule_run
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectLatestRun"
+            resultType="com.yimu.aps.schedule.SchedulePersistence$ScheduleRunRow">
+        SELECT id, parent_run_id, trigger_type, status, baseline, parameters_json,
+               metrics_json, order_results_json, note, created_by, created_at, published_at
+        FROM schedule_run
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectPublishedRun"
+            resultType="com.yimu.aps.schedule.SchedulePersistence$ScheduleRunRow">
+        SELECT id, parent_run_id, trigger_type, status, baseline, parameters_json,
+               metrics_json, order_results_json, note, created_by, created_at, published_at
+        FROM schedule_run
+        WHERE status = 'PUBLISHED'
+        ORDER BY published_at DESC, id DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectBaselineRun"
+            resultType="com.yimu.aps.schedule.SchedulePersistence$ScheduleRunRow">
+        SELECT id, parent_run_id, trigger_type, status, baseline, parameters_json,
+               metrics_json, order_results_json, note, created_by, created_at, published_at
+        FROM schedule_run
+        WHERE baseline = 1
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectRuns"
+            resultType="com.yimu.aps.schedule.SchedulePersistence$ScheduleRunRow">
+        SELECT id, parent_run_id, trigger_type, status, baseline, parameters_json,
+               metrics_json, order_results_json, note, created_by, created_at, published_at
+        FROM schedule_run
+        ORDER BY id DESC
+    </select>
+
+    <select id="selectTasks"
+            resultType="com.yimu.aps.schedule.SchedulePersistence$ScheduleTaskRow">
+        SELECT st.id, st.run_id, st.order_id, st.order_operation_id, st.op_index,
+               o.production_no AS order_key,
+               oo.operation_name, oo.operation_group,
+               st.equipment_code, st.person_code, st.start_at, st.end_at,
+               st.standard_minutes, st.scheduled_minutes, st.order_qty,
+               st.preferred, st.alternative, st.unassigned, st.locked
+        FROM schedule_task st
+        JOIN sales_order o ON o.id = st.order_id
+        JOIN order_operation oo ON oo.id = st.order_operation_id
+        WHERE st.run_id = #{runId}
+        ORDER BY COALESCE(st.start_at, '9999-12-31 23:59:59'),
+                 st.equipment_code, st.order_id, st.op_index
+    </select>
+
+    <update id="clearPublished">
+        UPDATE schedule_run
+        SET status = 'ARCHIVED'
+        WHERE status = 'PUBLISHED'
+    </update>
+
+    <update id="publishRun">
+        UPDATE schedule_run
+        SET status = 'PUBLISHED',
+            published_at = #{publishedAt}
+        WHERE id = #{id}
+    </update>
+
+    <update id="clearBaseline">
+        UPDATE schedule_run
+        SET baseline = 0
+        WHERE baseline = 1
+    </update>
+
+    <update id="setBaseline">
+        UPDATE schedule_run
+        SET baseline = 1
+        WHERE id = #{id}
+    </update>
+
+</mapper>

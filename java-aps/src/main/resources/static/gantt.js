@@ -1,0 +1,356 @@
+(() => {
+    'use strict';
+
+    const DAY = 86400000;
+    const state = {
+        runs: [], detail: null, resources: null, resourceType: 'equipment',
+        range: 'all', serverNow: null, comparison: null, comparisonBase: null
+    };
+    const el = id => document.getElementById(id);
+    const canPlan = () => document.body.dataset.role !== 'OPERATOR';
+    const taskById = new Map();
+
+    async function init() {
+        bindEvents();
+        try {
+            state.resources = await Aps.api('/api/master/resources');
+            state.serverNow = state.resources.loadedAt ? new Date(state.resources.loadedAt) : new Date();
+        } catch (error) {
+            state.serverNow = new Date();
+        }
+        await loadRuns();
+    }
+
+    function bindEvents() {
+        el('runSelect').addEventListener('change', event => loadRun(Number(event.target.value)));
+        el('rangeSelect').addEventListener('change', event => {
+            state.range = event.target.value;
+            renderChart();
+        });
+        el('resourceTabs').addEventListener('click', event => {
+            const button = event.target.closest('[data-resource]');
+            if (!button) return;
+            state.resourceType = button.dataset.resource;
+            el('resourceTabs').querySelectorAll('.filter-tab').forEach(tab =>
+                tab.classList.toggle('active', tab === button));
+            renderChart();
+        });
+        el('previewBtn').addEventListener('click', openPreview);
+        el('compareBtn').addEventListener('click', openCompare);
+        el('csvBtn').addEventListener('click', () => {
+            if (state.detail) ScheduleUi.exportTasksCsv(state.detail);
+        });
+        el('publishBtn').addEventListener('click', publishCurrent);
+        el('baselineBtn').addEventListener('click', setBaselineCurrent);
+        el('closeComparisonBtn').addEventListener('click', () => {
+            el('comparisonCard').hidden = true;
+            state.comparison = null;
+        });
+        el('ganttChart').addEventListener('click', event => {
+            const bar = event.target.closest('[data-task-id]');
+            if (!bar || !state.detail) return;
+            const task = state.detail.tasks.find(item => item.id === Number(bar.dataset.taskId));
+            if (task) ScheduleUi.taskDetail(task);
+        });
+        document.addEventListener('aps:user', updateRunActions);
+    }
+
+    async function loadRuns() {
+        try {
+            state.runs = await Aps.api('/api/schedule/runs');
+        } catch (error) {
+            Aps.toast(error.message, 'warn');
+            state.runs = [];
+        }
+        const requested = Number(new URLSearchParams(window.location.search).get('run'));
+        const selected = state.runs.find(run => run.id === requested) || state.runs[0];
+        el('runSelect').innerHTML = state.runs.length ? state.runs.map(run => {
+            const status = {DRAFT: '草稿', PUBLISHED: '已发布', ARCHIVED: '已归档'}[run.status] || run.status;
+            return `<option value="${run.id}"${selected && run.id === selected.id ? ' selected' : ''}>#${run.id} · ${Aps.fmtDateTime(run.createdAt)} · ${status}${run.baseline ? ' · 基线' : ''}</option>`;
+        }).join('') : '<option value="">暂无排产版本</option>';
+        el('runSelect').disabled = !state.runs.length;
+        if (selected) await loadRun(selected.id, false);
+        else renderNoRun();
+    }
+
+    async function loadRun(runId, updateUrl = true) {
+        if (!runId) return;
+        try {
+            state.detail = await Aps.api(`/api/schedule/runs/${runId}`);
+            state.comparison = state.detail.comparison || null;
+            state.comparisonBase = state.detail.run.parentRunId || null;
+            if (updateUrl) {
+                const url = new URL(window.location.href);
+                url.searchParams.set('run', runId);
+                window.history.replaceState({}, '', url);
+            }
+            renderDetail();
+        } catch (error) {
+            Aps.toast(error.message, 'warn');
+        }
+    }
+
+    function renderNoRun() {
+        el('runSummary').textContent = '尚无排产版本';
+        el('runSubbar').innerHTML = '<span class="run-subtext">生成第一版试排后可查看设备与人员任务。</span>';
+        el('ganttChart').innerHTML = Aps.emptyState('还没有可显示的排产任务',
+            '<button class="btn primary" id="emptyPreviewBtn" type="button">生成第一版试排</button>');
+        el('emptyPreviewBtn')?.addEventListener('click', openPreview);
+        el('unassignedCard').hidden = true;
+        [el('compareBtn'), el('csvBtn'), el('publishBtn'), el('baselineBtn')].forEach(button => button.disabled = true);
+    }
+
+    function renderDetail() {
+        const {run} = state.detail;
+        const metrics = run.metrics || {};
+        el('runSummary').textContent = `当前查看 #${run.id} · ${Aps.fmtDateTime(run.createdAt)} · ${run.note || '未填写说明'}`;
+        el('runSubbar').innerHTML = `<div class="run-subbadges">
+            ${Aps.runStatusPill(run.status)}
+            ${run.baseline ? Aps.pill('比较基线', 'purple') : ''}
+            ${run.parentRunId ? Aps.pill(`父版本 #${run.parentRunId}`, 'blue') : ''}
+            <span class="run-subtext">任务 ${metrics.totalTasks ?? state.detail.tasks.length} 道 · 替代 ${metrics.altTasks ?? 0} 道 · 延期 ${metrics.late ?? 0} 单 · 总排产 ${Aps.fmtHours(metrics.totalScheduledMinutes)}</span>
+        </div>`;
+        updateRunActions();
+        renderChart();
+        renderUnassigned();
+        renderComparison();
+    }
+
+    function updateRunActions() {
+        if (!state.detail) return;
+        const run = state.detail.run;
+        el('compareBtn').disabled = state.runs.length < 2;
+        el('csvBtn').disabled = false;
+        el('publishBtn').hidden = !canPlan() || run.status !== 'DRAFT';
+        el('publishBtn').disabled = false;
+        el('baselineBtn').hidden = !canPlan();
+        el('baselineBtn').disabled = run.baseline;
+        el('baselineBtn').textContent = run.baseline ? '当前已是基线' : '设为基线';
+    }
+
+    function resourceName(code, type) {
+        if (!code || !state.resources) return '';
+        const list = type === 'equipment' ? state.resources.equipment : state.resources.people;
+        return list.find(item => item.code === code)?.name || '';
+    }
+
+    function renderChart() {
+        if (!state.detail) return;
+        const tasks = state.detail.tasks.filter(task => !task.unassigned && task.startAt && task.endAt);
+        const unassigned = state.detail.tasks.filter(task => task.unassigned || !task.startAt || !task.endAt);
+        const now = state.serverNow instanceof Date && !Number.isNaN(state.serverNow) ? state.serverNow : new Date();
+        let base;
+        let end;
+        if (state.range === 'all') {
+            if (!tasks.length) {
+                base = startOfDay(now);
+                end = new Date(base.getTime() + DAY);
+            } else {
+                const min = Math.min(...tasks.map(task => parseTime(task.startAt)));
+                const max = Math.max(...tasks.map(task => parseTime(task.endAt)));
+                base = startOfDay(new Date(min));
+                end = new Date(startOfDay(new Date(max)).getTime() + DAY);
+            }
+        } else {
+            const days = Number(state.range);
+            base = startOfDay(now);
+            end = new Date(base.getTime() + days * DAY);
+        }
+        const visible = tasks.filter(task => parseTime(task.endAt) > base.getTime()
+            && parseTime(task.startAt) < end.getTime());
+        const dayCount = Math.max(1, Math.round((end.getTime() - base.getTime()) / DAY));
+        const dayWidth = dayCount > 21 ? 72 : 92;
+        const groups = new Map();
+        const resources = state.resourceType === 'equipment'
+            ? (state.resources?.equipment || [])
+            : (state.resources?.people || []);
+        resources.forEach(resource => {
+            groups.set(resource.code, {
+                code: resource.code,
+                name: resource.name,
+                meta: state.resourceType === 'equipment'
+                    ? [resource.machineGroup, resource.spec].filter(Boolean).join(' · ')
+                    : `${(resource.equipmentCodes || []).length} 项设备资格`,
+                tasks: []
+            });
+        });
+        visible.forEach(task => {
+            const code = state.resourceType === 'equipment' ? task.equipmentCode : task.personCode;
+            const key = code || 'UNASSIGNED';
+            if (!groups.has(key)) {
+                groups.set(key, {code, name: resourceName(code, state.resourceType) || (code ? code : '未分配'), meta: code ? '' : '缺少可用资源', tasks: []});
+            }
+            groups.get(key).tasks.push(task);
+        });
+        const activeGroups = [...groups.values()].filter(group => group.tasks.length);
+        if (!activeGroups.length) {
+            el('ganttChart').innerHTML = Aps.emptyState('所选日期范围内没有任务',
+                state.range !== 'all' ? '<button class="btn small" id="showAllRangeBtn" type="button">查看全部日期</button>' : '可切换人员视图或生成新的试排');
+            el('showAllRangeBtn')?.addEventListener('click', () => {
+                el('rangeSelect').value = 'all';
+                state.range = 'all';
+                renderChart();
+            });
+            el('ganttNote').textContent = `未分配任务 ${unassigned.length} 道；当前时间线 ${Aps.fmtDateTime(Aps.toDateTimeInput(base))} 至 ${Aps.fmtDateTime(Aps.toDateTimeInput(end))}`;
+            return;
+        }
+        const days = Array.from({length: dayCount}, (_, index) => new Date(base.getTime() + index * DAY));
+        const totalWidth = dayCount * dayWidth;
+        const nowLeft = (now.getTime() - base.getTime()) / DAY * dayWidth;
+        const showNow = nowLeft >= 0 && nowLeft <= totalWidth;
+        const head = `<div class="gantt-head">
+            <div class="gantt-corner">${state.resourceType === 'equipment' ? '设备 / 规格' : '人员 / 设备资格'}</div>
+            <div class="gantt-days" style="grid-template-columns:repeat(${dayCount},${dayWidth}px)">
+                ${days.map(day => `<div class="gantt-day"><div class="gantt-date">${day.getMonth() + 1}/${day.getDate()}</div><div class="gantt-week">${weekday(day)}</div></div>`).join('')}
+            </div>
+        </div>`;
+        const rows = activeGroups.map(group => {
+            const bars = group.tasks.map(task => {
+                const start = parseTime(task.startAt);
+                const finish = parseTime(task.endAt);
+                const clippedStart = Math.max(start, base.getTime());
+                const clippedEnd = Math.min(finish, end.getTime());
+                const left = (clippedStart - base.getTime()) / DAY * dayWidth;
+                const width = Math.max(4, (clippedEnd - clippedStart) / DAY * dayWidth - 2);
+                const color = task.alternative ? '#16835b' : groupColor(task.operationGroup);
+                const label = `${task.orderKey} · ${task.operationName}`;
+                return `<button class="task-bar${task.alternative ? ' alt' : ''}" type="button"
+                    data-task-id="${task.id}" title="${Aps.esc(label)}&#10;${Aps.fmtDateTime(task.startAt)} → ${Aps.fmtDateTime(task.endAt)}&#10;${Aps.esc(task.equipmentCode || '')} / ${Aps.esc(task.personCode || '')}"
+                    style="left:${left + 1}px;width:${width}px;background:${color}">
+                    ${Aps.esc(label)}${width > 150 ? `<small>${Aps.fmtTime(task.startAt)}–${Aps.fmtTime(task.endAt)}</small>` : ''}
+                </button>`;
+            }).join('');
+            return `<div class="gantt-row">
+                <div class="gantt-label"><span class="machine-dot"></span><div class="resource-label-text">
+                    <div class="machine-name">${Aps.esc(group.code || '未分配')} · ${Aps.esc(group.name)}</div>
+                    <div class="machine-meta">${Aps.esc(group.meta || '—')}</div></div></div>
+                <div class="gantt-track" style="width:${totalWidth}px;background-size:${dayWidth}px 100%">
+                    ${showNow ? `<i class="now-line" style="left:${nowLeft}px"></i>` : ''}
+                    ${bars}
+                </div>
+            </div>`;
+        }).join('');
+        el('ganttChart').innerHTML = `<div class="gantt" style="--label-w:190px">${head}${rows}</div>`;
+        el('ganttNote').textContent = `显示 ${activeGroups.length} 个有任务的${state.resourceType === 'equipment' ? '设备' : '人员'}，共 ${visible.length} 道已安排工序；未分配 ${unassigned.length} 道。任务条可点击查看详情。`;
+    }
+
+    function renderUnassigned() {
+        const tasks = state.detail.tasks.filter(task => task.unassigned || !task.startAt || !task.endAt);
+        el('unassignedCard').hidden = !tasks.length;
+        el('unassignedBody').innerHTML = tasks.map(task => `<tr>
+            <td class="order-number">${Aps.esc(task.orderKey)}</td>
+            <td>${task.opIndex + 1}. ${Aps.esc(task.operationName)}</td>
+            <td>${Aps.esc(task.operationGroup || '—')}</td>
+            <td class="num">${task.orderQty}</td>
+            <td>${task.standardMinutes} 分钟</td>
+            <td>${Aps.pill('未排出', 'red')}</td>
+        </tr>`).join('');
+    }
+
+    function renderComparison() {
+        const comparison = state.comparison;
+        el('comparisonCard').hidden = !comparison;
+        if (!comparison) return;
+        el('comparisonSub').textContent = state.comparisonBase
+            ? `当前版本 #${state.detail.run.id} 相对 #${state.comparisonBase}；只显示任务和订单结果差异。`
+            : `当前版本 #${state.detail.run.id} 的比较结果。`;
+        el('comparisonBody').innerHTML = ScheduleUi.comparisonSummary(comparison);
+    }
+
+    function openPreview() {
+        ScheduleUi.openPreviewDialog({
+            onCreated: async detail => {
+                if (!state.runs.some(run => run.id === detail.run.id)) state.runs.unshift(detail.run);
+                await loadRuns();
+                el('runSelect').value = String(detail.run.id);
+                await loadRun(detail.run.id);
+            }
+        });
+    }
+
+    async function publishCurrent() {
+        if (!state.detail) return;
+        try {
+            const updated = await ScheduleUi.publishRun(state.detail.run.id);
+            if (updated) {
+                state.detail = updated;
+                await loadRuns();
+                el('runSelect').value = String(updated.run.id);
+                renderDetail();
+            }
+        } catch (error) {
+            Aps.toast(error.message, 'warn');
+        }
+    }
+
+    async function setBaselineCurrent() {
+        if (!state.detail) return;
+        try {
+            const updated = await ScheduleUi.setBaseline(state.detail.run.id);
+            state.detail = updated;
+            await loadRuns();
+            el('runSelect').value = String(updated.run.id);
+            renderDetail();
+        } catch (error) {
+            Aps.toast(error.message, 'warn');
+        }
+    }
+
+    function openCompare() {
+        if (state.runs.length < 2 || !state.detail) return;
+        const currentId = state.detail.run.id;
+        const suggestedBase = state.detail.run.parentRunId
+            || state.runs.find(run => run.baseline && run.id !== currentId)?.id
+            || state.runs.find(run => run.id !== currentId)?.id;
+        const options = selected => state.runs.map(run =>
+            `<option value="${run.id}"${run.id === selected ? ' selected' : ''}>#${run.id} · ${Aps.fmtDateTime(run.createdAt)} · ${Aps.esc(run.status)}</option>`).join('');
+        const content = Aps.openModal('比较两个排产版本', `<form id="compareForm"><div class="form-grid">
+            <label class="form-field"><span class="form-label">基准版本（旧）</span><select class="select" name="baseRunId">${options(suggestedBase)}</select></label>
+            <label class="form-field"><span class="form-label">当前版本（新）</span><select class="select" name="currentRunId">${options(currentId)}</select></label>
+        </div><div class="form-hint preview-hint">对比开始时间、设备、人员以及订单完工/延期变化。选择相同版本会得到 0 变化。</div>
+        <div class="form-error" data-form-error hidden></div></form>`, `
+            <button class="btn" type="button" data-modal-close>取消</button>
+            <button class="btn primary" type="submit" form="compareForm">开始比较</button>`);
+        content.querySelectorAll('[data-modal-close]').forEach(button => button.addEventListener('click', Aps.closeModal));
+        const form = content.querySelector('#compareForm');
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            const data = new FormData(form);
+            const baseRunId = Number(data.get('baseRunId'));
+            const currentRunId = Number(data.get('currentRunId'));
+            const button = content.querySelector('[type="submit"]');
+            Aps.setBusy(button, true, '比较中…');
+            try {
+                state.comparison = await Aps.api(`/api/schedule/compare?baseRunId=${baseRunId}&currentRunId=${currentRunId}`);
+                state.comparisonBase = baseRunId;
+                Aps.closeModal();
+                renderComparison();
+                el('comparisonCard').scrollIntoView({behavior: 'smooth', block: 'start'});
+            } catch (error) {
+                Aps.showFormError(content, error);
+                Aps.setBusy(button, false);
+            }
+        });
+    }
+
+    function parseTime(value) {
+        return new Date(value).getTime();
+    }
+
+    function startOfDay(date) {
+        return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    }
+
+    function weekday(date) {
+        return ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][date.getDay()];
+    }
+
+    function groupColor(group) {
+        const value = String(group || '').toLowerCase();
+        if (/lathe|turn|车/.test(value)) return '#276da8';
+        if (/qc|inspect|检验|钳|bench/.test(value)) return '#66508f';
+        return '#b95512';
+    }
+
+    init();
+})();

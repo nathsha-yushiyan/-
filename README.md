@@ -4,6 +4,8 @@
 
 当前版本是可运行的**最小可用系统（MVP）**：谷的页面、示例数据和交互改进已合并；初始排产和数据读取仍使用备用实现。刘的 `scheduler.py` / `data_loader.py` 提交后，可在保持页面、校验和重排接口不变的前提下替换内部算法。
 
+> 仓库中的 `java-aps/` 是另一套独立的 Spring Boot + MySQL 实现，包含订单、工序报工、权限审计、排产版本和 Docker 部署。它与上述 Python/Streamlit 版本目前尚未完成数据模型或 API 互通，不能把“放在同一仓库”视为已经完成集成。
+
 ## 已实现功能
 
 - 内置脱敏示例数据，也可上传标准 Excel 工作簿；
@@ -157,3 +159,19 @@ excluded = count_excluded_operations(schedule)
 - 刘的 `scheduler.py` / `data_loader.py` 提交后，可替换本仓库的备用实现，并复用现有 `validator.py`；
 - 谷的页面与示例数据已合并，后续视觉和交互改进直接在 `app.py` 上进行，并保留当前测试与 UI 场景作为回归基线；
 - 合并前先统一 `order_id`（建议使用唯一生产编号）、工时单位、设备类别和人员技能映射。
+
+## Java/MySQL 实现（`java-aps/`）
+
+`java-aps/` 是独立的机加排产正式 MVP，采用 Java 21、Spring Boot、MyBatis、MySQL 和原生 JavaScript，支持 PC/手机浏览器、工序级报工、排产版本比较、发布基线、异常处理、账号权限和审计。
+
+```bat
+cd java-aps
+copy .env.example .env
+rem 编辑 .env，设置两个不同的强数据库密码
+ops\docker\build.cmd
+ops\docker\up.cmd
+```
+
+启动后访问 `http://127.0.0.1:8080/login.html`。默认虚拟账号和密码见 `java-aps/README.md`，用于演示；正式或多人环境使用前必须修改。完整备份恢复、离线镜像、内网和现场验收说明见 `java-aps/docs/`。
+
+该实现使用自己的 `yimu_aps` 数据库和容器，不读取 Python 目录中的 Excel 数据，也尚未与 Streamlit 页面或 Python 排产模块互通。比赛演示时应明确选择哪一套作为主演示流程；若要合并为一个系统，还需另行约定统一订单、生产编号、工序、设备和人员接口。

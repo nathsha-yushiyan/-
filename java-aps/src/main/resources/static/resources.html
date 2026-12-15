@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0a0d12">
+    <title>产能与人员 · 机加智能排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/schedule.css">
+</head>
+<body data-page="resources">
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand"><div class="brand-mark">AI</div><div><div class="brand-title">机加智能排产</div><div class="brand-sub">MACHINING APS</div></div></div>
+        <nav class="nav" id="desktopNav" aria-label="主导航"></nav>
+        <div class="side-foot"><div id="userBox"></div><div><span class="status-dot"></span>设备、人员与资格统一装配<br>负荷口径为未来 3 天</div></div>
+    </aside>
+    <main class="main">
+        <header class="topbar">
+            <div><h1 class="page-title">产能与人员</h1>
+                <p class="page-sub">查看设备规格、产线关系、人员资格和当前试排负荷；停机与请假请在异常页面登记。</p></div>
+            <div class="top-actions">
+                <a class="btn" href="/exceptions.html"><svg class="icon"><use href="#i-warning"/></svg><span>停机 / 请假</span></a>
+                <button class="btn primary" id="refreshBtn" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>刷新</span></button>
+            </div>
+        </header>
+        <div class="content">
+            <div id="loadRunContext" class="run-context"></div>
+            <section class="kpi-grid grid" id="resourceKpis"></section>
+            <section class="card">
+                <div class="card-head">
+                    <div><div class="card-title"><span class="bar"></span>资源清单与负荷</div>
+                        <div class="card-sub" id="resourceSub">正在读取资源…</div></div>
+                    <div class="filter-tabs" id="resourceTabs">
+                        <button class="filter-tab active" data-type="equipment" type="button">设备</button>
+                        <button class="filter-tab" data-type="people" type="button">人员</button>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table class="cap-table">
+                        <thead id="resourceHead"></thead>
+                        <tbody id="resourceBody"><tr><td class="empty">正在读取…</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+            <p class="footer-note">设备负荷不乘效率系数，也不按客户等级加权。利用率来自排产任务占用与可用工作窗口，不等同于设备 OEE。</p>
+        </div>
+    </main>
+</div>
+<nav class="mobile-nav" aria-label="手机端导航"><div class="mobile-nav-in" id="mobileNavIn"></div></nav>
+<div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
+<script src="/common.js" defer></script>
+<script src="/schedule-common.js" defer></script>
+<script src="/resources.js" defer></script>
+</body>
+</html>

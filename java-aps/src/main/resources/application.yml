@@ -1,0 +1,55 @@
+server:
+  address: ${YIMU_SERVER_ADDRESS:127.0.0.1}
+  port: ${YIMU_SERVER_PORT:8080}
+
+spring:
+  application:
+    name: yimu-aps
+  config:
+    import: optional:file:./config/application-local.yml
+  datasource:
+    url: ${YIMU_DB_URL:jdbc:mysql://127.0.0.1:3306/yimu_aps?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}
+    username: ${YIMU_DB_USERNAME:}
+    password: ${YIMU_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 1
+      connection-timeout: 10000
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+    validate-on-migrate: true
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    time-zone: Asia/Shanghai
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    arg-name-based-constructor-auto-mapping: true
+    jdbc-type-for-null: NULL
+
+app:
+  time-zone: Asia/Shanghai
+  seed-demo: ${YIMU_SEED_DEMO:true}
+  numbering:
+    production-prefix: ${YIMU_PRODUCTION_NO_PREFIX:YM-DEMO-}
+  scheduler:
+    slot-minutes: 30
+    horizon-days: 21
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+logging:
+  level:
+    com.yimu.aps: INFO

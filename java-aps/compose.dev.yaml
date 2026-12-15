@@ -1,0 +1,6 @@
+# Optional loopback-only MySQL port for DataGrip or host integration tests.
+# Usage: docker compose -f compose.yaml -f compose.dev.yaml up -d
+services:
+  mysql:
+    ports:
+      - "127.0.0.1:${YIMU_DOCKER_MYSQL_PORT:-3308}:3306"

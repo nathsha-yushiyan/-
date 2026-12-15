@@ -1,0 +1,75 @@
+name: yimu-aps
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${YIMU_DB_NAME:-yimu_aps}
+      MYSQL_USER: ${YIMU_DB_USERNAME:-yimu_app}
+      MYSQL_PASSWORD: ${YIMU_DB_PASSWORD:?Set YIMU_DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${YIMU_DB_ROOT_PASSWORD:?Set YIMU_DB_ROOT_PASSWORD in .env}
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+08:00
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./backups:/backups
+      - ./docker/mysql-tools:/opt/yimu:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    stop_grace_period: 30s
+    logging: *default-logging
+
+  app:
+    image: yimu-aps:${YIMU_APP_VERSION:-0.1.0}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      YIMU_DB_URL: "jdbc:mysql://mysql:3306/${YIMU_DB_NAME:-yimu_aps}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false"
+      YIMU_DB_USERNAME: ${YIMU_DB_USERNAME:-yimu_app}
+      YIMU_DB_PASSWORD: ${YIMU_DB_PASSWORD:?Set YIMU_DB_PASSWORD in .env}
+      YIMU_SERVER_ADDRESS: 0.0.0.0
+      YIMU_SERVER_PORT: 8080
+      YIMU_SEED_DEMO: ${YIMU_SEED_DEMO:-true}
+      YIMU_PRODUCTION_NO_PREFIX: ${YIMU_PRODUCTION_NO_PREFIX:-YM-DEMO-}
+      JAVA_OPTS: ${YIMU_JAVA_OPTS:-}
+      TZ: Asia/Shanghai
+    ports:
+      - "${YIMU_DOCKER_BIND:-127.0.0.1}:${YIMU_DOCKER_APP_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    stop_grace_period: 30s
+    logging: *default-logging
+
+volumes:
+  mysql_data:
+    name: yimu-aps-mysql-data

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0a0d12">
+    <title>产线与工序预设 · 机加智能排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/schedule.css">
+</head>
+<body data-page="routes">
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand"><div class="brand-mark">AI</div><div><div class="brand-title">机加智能排产</div><div class="brand-sub">MACHINING APS</div></div></div>
+        <nav class="nav" id="desktopNav" aria-label="主导航"></nav>
+        <div class="side-foot"><div id="userBox"></div><div><span class="status-dot"></span>工艺模板与订单工序快照分离<br>修改模板不会回写旧订单</div></div>
+    </aside>
+    <main class="main">
+        <header class="topbar">
+            <div><h1 class="page-title">产线与工序预设</h1>
+                <p class="page-sub">维护工艺模板的准备工时和单件工时；新订单复制模板，已有订单保留自己的工序快照。</p></div>
+            <div class="top-actions">
+                <a class="btn" href="/index.html"><svg class="icon"><use href="#i-orders"/></svg><span>返回订单</span></a>
+                <button class="btn primary" id="refreshRoutesBtn" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>刷新</span></button>
+            </div>
+        </header>
+        <div class="content">
+            <section class="line-grid" id="lineGrid" aria-label="产线筛选"></section>
+            <div class="snapshot-notice"><svg class="icon"><use href="#i-warning"/></svg>
+                <span><strong>影响范围：</strong>工时保存后仅用于之后新建订单和新订单的工序快照。当前已存在订单的准备/单件工时不会被静默修改；如需调整在制订单，应走订单工序变更流程并留痕。</span>
+            </div>
+            <section class="card">
+                <div class="card-head">
+                    <div><div class="card-title"><span class="bar"></span>工艺路线与标准工时</div>
+                        <div class="card-sub" id="routeSummary">正在读取工艺路线…</div></div>
+                    <label class="version-select-label"><span>产线</span><select class="select" id="lineFilter" aria-label="按产线筛选工艺路线"><option value="">全部产线</option></select></label>
+                </div>
+                <div class="route-list" id="routeList"><div class="empty">正在读取…</div></div>
+            </section>
+            <p class="footer-note">当前不设置设备效率系数；排产工时 = 准备工时 + 剩余数量 × 单件工时，并按 30 分钟槽向上取整。已开工工序免准备工时。</p>
+        </div>
+    </main>
+</div>
+<nav class="mobile-nav" aria-label="手机端导航"><div class="mobile-nav-in" id="mobileNavIn"></div></nav>
+<div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
+<script src="/common.js" defer></script>
+<script src="/routes.js" defer></script>
+</body>
+</html>
