@@ -49,6 +49,16 @@ public interface AppUserMapper {
     @Select("SELECT COUNT(*) FROM person WHERE code = #{personCode}")
     int countPerson(@Param("personCode") String personCode);
 
+    @Update("""
+            UPDATE app_user
+            SET person_code = #{personCode}
+            WHERE username = #{username} AND person_code IS NULL
+            """)
+    int bindPersonIfMissing(
+            @Param("username") String username,
+            @Param("personCode") String personCode
+    );
+
     @Select("""
             SELECT id, username, password_hash, display_name, role, person_code,
                    active, created_at, updated_at

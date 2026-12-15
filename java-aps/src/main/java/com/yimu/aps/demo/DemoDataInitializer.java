@@ -24,6 +24,7 @@ import java.util.Map;
 
 /** Seeds only an empty database with the same fictional data as the verified Demo. */
 @Component
+@org.springframework.core.annotation.Order(10)
 @ConditionalOnProperty(name = "app.seed-demo", havingValue = "true", matchIfMissing = true)
 public class DemoDataInitializer implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(DemoDataInitializer.class);

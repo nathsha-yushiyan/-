@@ -4,10 +4,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 @Component
+@Order(20)
 public class DemoUserInitializer implements CommandLineRunner {
     private static final Logger log = LoggerFactory.getLogger(DemoUserInitializer.class);
 
@@ -43,6 +45,10 @@ public class DemoUserInitializer implements CommandLineRunner {
         createIfMissing("planner", plannerPassword, "计划员", "PLANNER", null);
         String personCode = userMapper.countPerson("P01") > 0 ? "P01" : null;
         createIfMissing("operator", operatorPassword, "操作员 A", "OPERATOR", personCode);
+        if (personCode != null) {
+            // 兼容账号先于演示人员数据创建的旧测试库/开发库；只补空绑定，不覆盖管理员调整。
+            userMapper.bindPersonIfMissing("operator", personCode);
+        }
     }
 
     private void createIfMissing(String username, String password, String displayName,
