@@ -25,34 +25,46 @@
 
 ## 启动方法
 
-推荐 Python 3.11 或 3.12。
+推荐 Python 3.11 或 3.12。项目只依赖 `requirements.txt` 里的库（streamlit、plotly、pandas 等），不需要联网下载模型或调用在线 AI。
 
-### Windows 一键启动
+### 1. 创建虚拟环境并安装依赖（推荐）
 
-1. 在项目目录打开终端，安装依赖：
+在项目目录打开 PowerShell：
 
-   ```bash
-   python -m pip install -r requirements.txt
-   ```
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
 
-2. 双击 `start.bat`。
-3. 浏览器打开终端显示的地址，通常是 `http://localhost:8501`。
+`.venv` 是只属于本项目的独立环境，不会影响电脑上其他 Python 项目，也不会提交到 Git。
 
-也可以手动启动：
+### 2. 启动
 
-```bash
+双击 `start.bat`（它会优先使用 `.venv` 里的 Python），或手动执行：
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+浏览器打开终端显示的地址，通常是 `http://localhost:8501`。
+
+不建虚拟环境也可以直接：
+
+```powershell
+python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
 ## 使用流程
 
-1. 保留“内置示例数据”，或下载导入模板、填写后上传；
-2. 设置计划开始时间；
+1. 默认会载入内置示例数据 `data/demo_data.xlsx`（12 张订单、5 种产品）；也可以下载 `data/import_template.xlsx`，填写后在上传入口导入；
+2. 设置计划开始时间，可选“先按优先级，再按交期”；
 3. 点击“开始排产”；
-4. 在“排产明细”“设备甘特图”“校验与延期”中检查结果；
-5. 在“紧急插单”或“设备故障”页执行动态重排；
-6. 在“周负荷与接单”页查看周负荷、调整每台设备周可用工时，或进行不覆盖当前计划的新订单试算；
-7. 在左侧点击“导出 Excel 到 output/”，结果保存到项目 `output/` 目录；也可以点“或直接下载 Excel”直接下载。
+4. 在“排产明细”查看每道工序的设备、人员、开始/结束时间（延期行标红、无法安排行标灰），在“设备甘特图”查看设备时间条，在“校验与延期”查看冲突和延期提示；
+5. **紧急插单**：进入“紧急插单”页，填写订单号、产品、数量、优先级、交期和“重排基准时间”，点击“紧急插单并重排”。基准时间前已开工的任务保持不动，新计划版本变为 `urgent_v2`；失败时原计划不会被替换；
+6. **设备故障**：进入“设备故障”页，选择故障设备、填写故障开始和结束时间、原因，点击“加入故障时段并重排”。故障时段内不安排任务，受影响且未开工的任务重新安排，版本变为 `failure_v2`；可用侧栏“撤销上次重排”回退；
+7. 在“周负荷与接单”页查看周负荷、调整每台设备周可用工时，或进行不覆盖当前计划的新订单试算；
+8. 导出：点击侧栏“导出 Excel 到 output/”，结果保存到项目 `output/` 目录（文件名带版本和时间戳）；也可以点“或直接下载 Excel”直接下载。
 
 ## Excel 数据格式
 
@@ -145,6 +157,19 @@ excluded = count_excluded_operations(schedule)
 ```
 
 `weekly_hours_per_machine=0` 时只统计负荷，不计算负荷率；返回值按周和设备类别列出负荷工时、设备数、产能工时、负荷率、超载工时和状态。
+
+## 常见错误
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 双击 `start.bat` 闪退 | 没装 Python 或没装依赖 | 在终端执行 `python --version` 确认已装 3.11/3.12，再执行 `python -m pip install -r requirements.txt`；仍失败时用上面的手动启动命令看完整报错 |
+| 提示 `'streamlit' 不是内部或外部命令` | 直接写了 `streamlit` | 改用 `python -m streamlit run app.py` |
+| 端口 8501 被占用 | 其他程序占用了端口 | `python -m streamlit run app.py --server.port 8502` |
+| 上传后提示“缺少必要工作表/列” | Excel 结构不符合要求 | 按中文提示补齐；可先用 `data/import_template.xlsx` |
+| `.xls` 文件读不出来 | 旧版格式或扩展名被改过 | 在 Excel 里“另存为”标准 `.xlsx` 再上传 |
+| 排产结果出现“无法安排”或延期 | 资源不足、交期太紧，或工序缺设备/人员 | 看“校验与延期”页的说明，先检查工艺路线、设备类别和人员技能是否完整 |
+| 找不到导出的文件 | 导出保存在项目目录 | 打开 `output/` 文件夹，文件名带版本号和时间戳 |
+| 改了示例数据后测试失败 | `tests/check_scenarios.py` 与示例规模绑定 | 同步修改脚本里的数量断言（当前为 12 张订单、56 条任务） |
 
 ## 当前限制
 
