@@ -66,13 +66,25 @@
         });
     }
 
-    async function publishRun(runId) {
-        if (!window.confirm(`确认发布排产方案 #${runId}？\n\n旧发布版本会转为归档，任务快照仍保留；后续订单或报工变化不会自动修改本版本。`)) {
+    async function publishRun(runId, acknowledgeUnassigned = false) {
+        if (!acknowledgeUnassigned && !window.confirm(
+            `确认发布排产方案 #${runId}？\n\n旧发布版本会转为归档，任务快照仍保留；后续订单或报工变化不会自动修改本版本。`)) {
             return null;
         }
-        const detail = await Aps.api(`/api/schedule/runs/${runId}/publish`, {method: 'POST'});
-        Aps.toast(`方案 #${runId} 已发布`, 'success');
-        return detail;
+        try {
+            const detail = await Aps.api(`/api/schedule/runs/${runId}/publish`, {
+                method: 'POST',
+                body: JSON.stringify({acknowledgeUnassigned})
+            });
+            Aps.toast(`方案 #${runId} 已发布`, 'success');
+            return detail;
+        } catch (error) {
+            if (error.code !== 'UNASSIGNED_ACK_REQUIRED' || acknowledgeUnassigned) throw error;
+            if (!window.confirm(`${error.message}\n\n未排出的工序不会被视为已派工。仍要发布这个不完整方案吗？`)) {
+                return null;
+            }
+            return publishRun(runId, true);
+        }
     }
 
     async function setBaseline(runId) {

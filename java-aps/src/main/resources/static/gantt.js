@@ -37,6 +37,7 @@
         });
         el('previewBtn').addEventListener('click', openPreview);
         el('compareBtn').addEventListener('click', openCompare);
+        el('validationBtn').addEventListener('click', openValidation);
         el('csvBtn').addEventListener('click', () => {
             if (state.detail) ScheduleUi.exportTasksCsv(state.detail);
         });
@@ -97,15 +98,27 @@
             '<button class="btn primary" id="emptyPreviewBtn" type="button">生成第一版试排</button>');
         el('emptyPreviewBtn')?.addEventListener('click', openPreview);
         el('unassignedCard').hidden = true;
-        [el('compareBtn'), el('csvBtn'), el('publishBtn'), el('baselineBtn')].forEach(button => button.disabled = true);
+        [el('compareBtn'), el('validationBtn'), el('csvBtn'), el('publishBtn'), el('baselineBtn')].forEach(button => button.disabled = true);
     }
 
     function renderDetail() {
         const {run} = state.detail;
         const metrics = run.metrics || {};
         el('runSummary').textContent = `当前查看 #${run.id} · ${Aps.fmtDateTime(run.createdAt)} · ${run.note || '未填写说明'}`;
+        const validation = state.detail.validation;
+        let validationPill = Aps.pill('历史版本无校验快照', 'gray');
+        if (validation) {
+            if (validation.errorCount > 0) {
+                validationPill = Aps.pill(`校验发现 ${validation.errorCount} 项冲突`, 'red');
+            } else if (validation.warningCount > 0) {
+                validationPill = Aps.pill(`无硬冲突 · ${validation.warningCount} 项提醒`, 'amber');
+            } else {
+                validationPill = Aps.pill('排产校验通过', 'green');
+            }
+        }
         el('runSubbar').innerHTML = `<div class="run-subbadges">
             ${Aps.runStatusPill(run.status)}
+            ${validationPill}
             ${run.baseline ? Aps.pill('比较基线', 'purple') : ''}
             ${run.parentRunId ? Aps.pill(`父版本 #${run.parentRunId}`, 'blue') : ''}
             <span class="run-subtext">任务 ${metrics.totalTasks ?? state.detail.tasks.length} 道 · 替代 ${metrics.altTasks ?? 0} 道 · 延期 ${metrics.late ?? 0} 单 · 总排产 ${Aps.fmtHours(metrics.totalScheduledMinutes)}</span>
@@ -120,9 +133,12 @@
         if (!state.detail) return;
         const run = state.detail.run;
         el('compareBtn').disabled = state.runs.length < 2;
+        el('validationBtn').disabled = false;
         el('csvBtn').disabled = false;
+        const blockedByValidation = state.detail.validation?.errorCount > 0;
         el('publishBtn').hidden = !canPlan() || run.status !== 'DRAFT';
-        el('publishBtn').disabled = false;
+        el('publishBtn').disabled = blockedByValidation;
+        el('publishBtn').title = blockedByValidation ? '请先处理排产校验中的硬冲突' : '';
         el('baselineBtn').hidden = !canPlan();
         el('baselineBtn').disabled = run.baseline;
         el('baselineBtn').textContent = run.baseline ? '当前已是基线' : '设为基线';
@@ -331,6 +347,45 @@
                 Aps.setBusy(button, false);
             }
         });
+    }
+
+    function openValidation() {
+        if (!state.detail) return;
+        const runId = state.detail.run.id;
+        const validation = state.detail.validation;
+        let body;
+        if (!validation) {
+            body = Aps.emptyState('该历史版本没有保存校验快照',
+                '新试排会在生成时保存工序、设备、人员、资格、班次和停机请假的校验结果；历史版本保持原样，不按后来的主数据重新判定。');
+        } else {
+            const issues = validation.issues || [];
+            const visible = issues.slice(0, 200);
+            const rows = visible.map(issue => `<tr>
+                <td>${issue.severity === 'ERROR' ? Aps.pill('冲突', 'red') : Aps.pill('提醒', 'amber')}</td>
+                <td>${Aps.esc(issue.category || '—')}</td>
+                <td class="order-number">${Aps.esc(issue.orderKey || '—')}</td>
+                <td>${issue.opIndex >= 0 ? `第 ${issue.opIndex + 1} 道` : '订单级'}</td>
+                <td>${Aps.esc(issue.resourceCode || '—')}</td>
+                <td>${issue.startAt ? `${Aps.fmtDateTime(issue.startAt)}<br>→ ${Aps.fmtDateTime(issue.endAt)}` : '—'}</td>
+                <td>${Aps.esc(issue.message || '')}</td>
+            </tr>`).join('');
+            body = `<div class="compare-grid">
+                <div class="card compare-card"><div class="compare-label">硬冲突</div><div class="compare-values"><span class="${validation.errorCount ? 'compare-new' : ''}">${validation.errorCount}</span></div></div>
+                <div class="card compare-card"><div class="compare-label">提醒（未排出 / 延期等）</div><div class="compare-values"><span class="compare-new">${validation.warningCount}</span></div></div>
+                <div class="card compare-card"><div class="compare-label">任务总数</div><div class="compare-values"><span class="compare-new">${validation.taskCount}</span></div></div>
+                <div class="card compare-card"><div class="compare-label">已分配任务</div><div class="compare-values"><span class="compare-new">${validation.assignedCount}</span></div></div>
+            </div>
+            <div class="form-hint preview-hint">校验在试排生成时完成并随版本保存，不会因后续修改设备、人员或班次而改写历史报告。硬冲突不能发布；存在未排出工序时需再次确认；无校验快照的历史版本需重新试排。</div>
+            ${issues.length > visible.length ? `<div class="form-hint">仅显示前 200 条，完整记录仍保存在版本快照中；当前共 ${issues.length} 条。</div>` : ''}
+            <div class="table-wrap"><table class="data-table">
+                <thead><tr><th>级别</th><th>类别</th><th>生产编号</th><th>工序</th><th>资源</th><th>冲突时间</th><th>说明</th></tr></thead>
+                <tbody>${rows || '<tr><td colspan="7" class="empty">未发现冲突或提醒</td></tr>'}</tbody>
+            </table></div>`;
+        }
+        const modal = Aps.openModal(`排产校验报告 · 方案 #${runId}`, body,
+            '<button class="btn primary" type="button" data-modal-close>关闭</button>');
+        modal.querySelectorAll('[data-modal-close]').forEach(button =>
+            button.addEventListener('click', Aps.closeModal));
     }
 
     function parseTime(value) {

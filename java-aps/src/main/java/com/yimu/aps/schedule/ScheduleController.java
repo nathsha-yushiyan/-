@@ -2,6 +2,7 @@ package com.yimu.aps.schedule;
 
 import com.yimu.aps.schedule.ScheduleDtos.DetailView;
 import com.yimu.aps.schedule.ScheduleDtos.PreviewRequest;
+import com.yimu.aps.schedule.ScheduleDtos.PublishRequest;
 import com.yimu.aps.schedule.ScheduleDtos.RunView;
 import com.yimu.aps.schedule.ScheduleModels.Comparison;
 import jakarta.validation.Valid;
@@ -61,8 +62,13 @@ public class ScheduleController {
 
     @PostMapping("/runs/{id}/publish")
     @PreAuthorize("hasAnyRole('PLANNER','ADMIN')")
-    public DetailView publish(@PathVariable long id) {
-        return scheduleService.publish(id);
+    public DetailView publish(
+            @PathVariable long id,
+            @RequestBody(required = false) PublishRequest request
+    ) {
+        boolean acknowledgeUnassigned = request != null
+                && Boolean.TRUE.equals(request.acknowledgeUnassigned());
+        return scheduleService.publish(id, acknowledgeUnassigned);
     }
 
     @PostMapping("/runs/{id}/baseline")
