@@ -22,6 +22,7 @@ import com.yimu.aps.schedule.ScheduleModels.ScheduleResult;
 import com.yimu.aps.schedule.ScheduleModels.ScheduledTask;
 import com.yimu.aps.schedule.SchedulePersistence.ScheduleRunRow;
 import com.yimu.aps.schedule.SchedulePersistence.ScheduleTaskRow;
+import com.yimu.aps.schedule.ScheduleValidator.Report;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -65,6 +66,7 @@ public class ScheduleService {
     public DetailView preview(PreviewRequest request) {
         Assembly assembly = assembler.assemble();
         ScheduleResult result = Scheduler.schedule(assembly.input());
+        Report validation = ScheduleValidator.validate(assembly.input(), result.tasks());
         String triggerType = request.triggerType() == null ? "MANUAL" : request.triggerType();
         Long parentRunId = resolveParentRunId(request.parentRunId());
 
@@ -78,6 +80,7 @@ public class ScheduleService {
                 parametersJson,
                 writeJson(MetricsView.from(result.metrics())),
                 writeJson(result.orderResults().stream().map(OrderOutcomeView::from).toList()),
+                writeJson(validation),
                 request.note(), CurrentUser.idOrNull(), null, null);
         scheduleMapper.insertRun(run);
         long runId = scheduleMapper.lastInsertId();
@@ -130,14 +133,32 @@ public class ScheduleService {
     }
 
     @Transactional
-    public DetailView publish(long id) {
+    public DetailView publish(long id, boolean acknowledgeUnassigned) {
         ScheduleRunRow run = requireRun(id);
         if ("ARCHIVED".equals(run.status())) {
             throw ApiException.conflict("RUN_ARCHIVED", "历史方案已归档，不能重新发布；请基于当前数据重新试排");
         }
+        Report validation = readValidation(run.validationJson());
+        if (validation == null) {
+            throw ApiException.conflict("VALIDATION_MISSING",
+                    "该历史版本没有排产校验快照，不能直接发布；请基于当前数据重新试排");
+        }
+        if (validation.errorCount() > 0) {
+            throw ApiException.conflict("SCHEDULE_CONFLICTS",
+                    "排产校验发现 " + validation.errorCount() + " 项硬冲突，不能发布；请重新试排或修正基础数据");
+        }
+        long unassigned = validation.issues().stream()
+                .filter(issue -> "UNASSIGNED".equals(issue.code()))
+                .count();
+        if (unassigned > 0 && !acknowledgeUnassigned) {
+            throw ApiException.conflict("UNASSIGNED_ACK_REQUIRED",
+                    "本版本有 " + unassigned + " 道工序未排出；发布前必须明确确认该风险");
+        }
         scheduleMapper.clearPublished();
         scheduleMapper.publishRun(id, clock.now());
-        auditService.record("SCHEDULE_PUBLISHED", "SCHEDULE_RUN", id, Map.of());
+        auditService.record("SCHEDULE_PUBLISHED", "SCHEDULE_RUN", id, Map.of(
+                "acknowledgeUnassigned", acknowledgeUnassigned,
+                "unassignedCount", unassigned));
         return detail(id);
     }
 
@@ -161,7 +182,8 @@ public class ScheduleService {
                 comparison = compareRuns(parent, run);
             }
         }
-        return new DetailView(toRunView(run), tasks, outcomes, comparison);
+        return new DetailView(toRunView(run), tasks, outcomes, comparison,
+                readValidation(run.validationJson()));
     }
 
     private ScheduleRunRow requireRun(long id) {
@@ -206,6 +228,17 @@ public class ScheduleService {
             return objectMapper.readValue(json, OUTCOME_LIST);
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Invalid order_results_json", exception);
+        }
+    }
+
+    private Report readValidation(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json, Report.class);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Invalid validation_json for schedule run", exception);
         }
     }
 

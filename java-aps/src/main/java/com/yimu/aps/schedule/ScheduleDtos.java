@@ -3,6 +3,7 @@ package com.yimu.aps.schedule;
 import com.yimu.aps.schedule.ScheduleModels.Comparison;
 import com.yimu.aps.schedule.ScheduleModels.Metrics;
 import com.yimu.aps.schedule.ScheduleModels.ResourceLoad;
+import com.yimu.aps.schedule.ScheduleValidator.Report;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -118,10 +119,14 @@ public final class ScheduleDtos {
             RunView run,
             List<TaskView> tasks,
             List<OrderOutcomeView> orders,
-            Comparison comparison
+            Comparison comparison,
+            Report validation
     ) {
     }
 
     public record CompareRequest(long baseRunId, long currentRunId) {
+    }
+
+    public record PublishRequest(Boolean acknowledgeUnassigned) {
     }
 }
