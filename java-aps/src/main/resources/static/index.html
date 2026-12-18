@@ -35,6 +35,9 @@
             </div>
             <div class="top-actions">
                 <div class="demo-date" id="todayLabel">正式 MVP · 内网试运行</div>
+                <a class="btn" id="downloadTemplateBtn" href="/api/orders/import/template" data-roles="ADMIN,PLANNER" style="text-decoration:none">Excel 模板</a>
+                <button class="btn" id="importExcelBtn" data-roles="ADMIN,PLANNER">导入 Excel</button>
+                <input type="file" id="importExcelFile" accept=".xlsx,.xls" hidden>
                 <button class="btn" id="refreshBtn" title="刷新订单"><svg class="icon"><use href="#i-refresh"/></svg><span>刷新</span></button>
                 <button class="btn primary" id="newOrderBtn" data-roles="ADMIN,PLANNER"><svg class="icon"><use href="#i-plus"/></svg><span>新增订单</span></button>
             </div>
@@ -139,5 +142,6 @@
 </svg>
 <script src="/common.js" defer></script>
 <script src="/app.js" defer></script>
+<script src="/order-import.js" defer></script>
 </body>
 </html>

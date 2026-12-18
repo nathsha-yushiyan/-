@@ -190,11 +190,11 @@
     <insert id="insertRun">
         INSERT INTO schedule_run (
             parent_run_id, trigger_type, status, baseline, parameters_json,
-            metrics_json, order_results_json, note, created_by
+            metrics_json, order_results_json, validation_json, note, created_by
         ) VALUES (
             #{row.parentRunId}, #{row.triggerType}, #{row.status}, #{row.baseline},
             #{row.parametersJson}, #{row.metricsJson}, #{row.orderResultsJson},
-            #{row.note}, #{row.createdBy}
+            #{row.validationJson}, #{row.note}, #{row.createdBy}
         )
     </insert>
 
@@ -221,7 +221,8 @@
     <select id="selectRunById"
             resultType="com.machining.aps.schedule.SchedulePersistence$ScheduleRunRow">
         SELECT id, parent_run_id, trigger_type, status, baseline, parameters_json,
-               metrics_json, order_results_json, note, created_by, created_at, published_at
+               metrics_json, order_results_json, validation_json, note, created_by,
+               created_at, published_at
         FROM schedule_run
         WHERE id = #{id}
     </select>
@@ -229,7 +230,8 @@
     <select id="selectLatestRun"
             resultType="com.machining.aps.schedule.SchedulePersistence$ScheduleRunRow">
         SELECT id, parent_run_id, trigger_type, status, baseline, parameters_json,
-               metrics_json, order_results_json, note, created_by, created_at, published_at
+               metrics_json, order_results_json, validation_json, note, created_by,
+               created_at, published_at
         FROM schedule_run
         ORDER BY id DESC
         LIMIT 1
@@ -238,7 +240,8 @@
     <select id="selectPublishedRun"
             resultType="com.machining.aps.schedule.SchedulePersistence$ScheduleRunRow">
         SELECT id, parent_run_id, trigger_type, status, baseline, parameters_json,
-               metrics_json, order_results_json, note, created_by, created_at, published_at
+               metrics_json, order_results_json, validation_json, note, created_by,
+               created_at, published_at
         FROM schedule_run
         WHERE status = 'PUBLISHED'
         ORDER BY published_at DESC, id DESC
@@ -248,7 +251,8 @@
     <select id="selectBaselineRun"
             resultType="com.machining.aps.schedule.SchedulePersistence$ScheduleRunRow">
         SELECT id, parent_run_id, trigger_type, status, baseline, parameters_json,
-               metrics_json, order_results_json, note, created_by, created_at, published_at
+               metrics_json, order_results_json, validation_json, note, created_by,
+               created_at, published_at
         FROM schedule_run
         WHERE baseline = 1
         ORDER BY id DESC
@@ -258,7 +262,8 @@
     <select id="selectRuns"
             resultType="com.machining.aps.schedule.SchedulePersistence$ScheduleRunRow">
         SELECT id, parent_run_id, trigger_type, status, baseline, parameters_json,
-               metrics_json, order_results_json, note, created_by, created_at, published_at
+               metrics_json, order_results_json, validation_json, note, created_by,
+               created_at, published_at
         FROM schedule_run
         ORDER BY id DESC
     </select>

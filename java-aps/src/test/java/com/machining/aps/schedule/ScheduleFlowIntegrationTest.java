@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithUserDetails;
 import org.springframework.test.context.ActiveProfiles;
@@ -31,6 +33,12 @@ class ScheduleFlowIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private SqlSessionTemplate sqlSessionTemplate;
+
     @Test
     void previewsPersistsTaskSnapshotsPublishesAndCompares() throws Exception {
         MvcResult previewResult = mockMvc.perform(post("/api/schedule/preview")
@@ -41,6 +49,8 @@ class ScheduleFlowIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.run.status").value("DRAFT"))
                 .andExpect(jsonPath("$.run.metrics.total").isNumber())
+                .andExpect(jsonPath("$.validation.errorCount").value(0))
+                .andExpect(jsonPath("$.validation.issues").isArray())
                 .andExpect(jsonPath("$.tasks[0].orderOperationId").isNumber())
                 .andReturn();
 
@@ -96,6 +106,87 @@ class ScheduleFlowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(secondRunId))
                 .andExpect(jsonPath("$[1].id").value(firstRunId));
+    }
+
+    @Test
+    void refusesToPublishVersionWithStoredHardConflicts() throws Exception {
+        long runId = createPreview("invalid validation test");
+        overwriteValidation(runId,
+                "{\"errorCount\":2,\"warningCount\":0,\"taskCount\":1,"
+                        + "\"assignedCount\":1,\"issues\":[]}");
+
+        mockMvc.perform(post("/api/schedule/runs/{id}/publish", runId))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SCHEDULE_CONFLICTS"));
+    }
+
+    @Test
+    void requiresExplicitAcknowledgementBeforePublishingUnassignedTasks() throws Exception {
+        long runId = createPreview("unassigned confirmation test");
+        overwriteValidation(runId, unassignedReport());
+
+        mockMvc.perform(post("/api/schedule/runs/{id}/publish", runId))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("UNASSIGNED_ACK_REQUIRED"));
+    }
+
+    @Test
+    void allowsPublishingUnassignedTasksAfterExplicitAcknowledgement() throws Exception {
+        long runId = createPreview("unassigned acknowledged test");
+        overwriteValidation(runId, unassignedReport());
+
+        mockMvc.perform(post("/api/schedule/runs/{id}/publish", runId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"acknowledgeUnassigned":true}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.run.status").value("PUBLISHED"));
+
+        String auditJson = jdbcTemplate.queryForObject("""
+                SELECT detail_json FROM audit_log
+                WHERE action = 'SCHEDULE_PUBLISHED' AND entity_id = ?
+                ORDER BY id DESC LIMIT 1
+                """, String.class, Long.toString(runId));
+        JsonNode audit = objectMapper.readTree(auditJson);
+        assertThat(audit.path("acknowledgeUnassigned").asBoolean()).isTrue();
+        assertThat(audit.path("unassignedCount").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void refusesToPublishLegacyRunWithoutValidationSnapshot() throws Exception {
+        long runId = createPreview("legacy validation test");
+        jdbcTemplate.update("UPDATE schedule_run SET validation_json = NULL WHERE id = ?", runId);
+        sqlSessionTemplate.clearCache();
+
+        mockMvc.perform(post("/api/schedule/runs/{id}/publish", runId))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("VALIDATION_MISSING"));
+    }
+
+    private long createPreview(String note) throws Exception {
+        MvcResult previewResult = mockMvc.perform(post("/api/schedule/preview")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                java.util.Map.of("triggerType", "MANUAL", "note", note))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return body(previewResult).path("run").path("id").asLong();
+    }
+
+    private void overwriteValidation(long runId, String validationJson) {
+        jdbcTemplate.update("UPDATE schedule_run SET validation_json = ? WHERE id = ?",
+                validationJson, runId);
+        sqlSessionTemplate.clearCache();
+    }
+
+    private static String unassignedReport() {
+        return """
+                {"errorCount":0,"warningCount":1,"taskCount":1,"assignedCount":0,
+                 "issues":[{"severity":"WARNING","category":"工序","code":"UNASSIGNED",
+                 "orderId":1,"orderKey":"DEMO-001","opIndex":0,"resourceCode":null,
+                 "startAt":null,"endAt":null,"message":"未排出测试工序"}]}
+                """;
     }
 
     private JsonNode body(MvcResult result) throws Exception {
