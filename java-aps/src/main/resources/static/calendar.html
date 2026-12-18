@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0a0d12">
+    <title>班次与日历 · 一木乐业机加排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/schedule.css">
+    <link rel="stylesheet" href="/admin.css">
+    <link rel="stylesheet" href="/resource-admin.css">
+</head>
+<body data-page="resources">
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand"><div class="brand-mark">AI</div><div><div class="brand-title">一木乐业机加排产</div><div class="brand-sub">YIMU APS</div></div></div>
+        <nav class="nav" id="desktopNav" aria-label="主导航"></nav>
+        <div class="side-foot"><div id="userBox"></div><div><span class="status-dot"></span>班次是全厂默认可排产窗口<br>设备故障与保养请在异常页面登记</div></div>
+    </aside>
+    <main class="main">
+        <header class="topbar">
+            <div><h1 class="page-title">班次与日期例外</h1>
+                <p class="page-sub">维护每周班制、跨夜时段、临时工作日和休息日；修改只影响之后的新试排，不自动改写已发布版本。</p></div>
+            <div class="top-actions">
+                <a class="btn" href="/resources.html">返回资源清单</a>
+                <button class="btn" id="refreshBtn" type="button">刷新</button>
+                <button class="btn" id="createExceptionBtn" type="button" hidden>新增日期例外</button>
+                <button class="btn primary" id="createShiftBtn" type="button" hidden>新建班次</button>
+            </div>
+        </header>
+        <div class="content">
+            <section class="card">
+                <div class="card-head">
+                    <div><div class="card-title"><span class="bar"></span>每周班次</div>
+                        <div class="card-sub" id="shiftSub">正在读取…</div></div>
+                </div>
+                <div class="table-wrap">
+                    <table class="cap-table">
+                        <thead><tr><th>星期</th><th>开始</th><th>结束</th><th>时长</th><th>状态</th><th class="row-actions-head" id="shiftActionHead" hidden>维护</th></tr></thead>
+                        <tbody id="shiftBody"><tr><td class="empty">正在读取…</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+            <section class="card calendar-exception-card">
+                <div class="card-head">
+                    <div><div class="card-title"><span class="bar"></span>日期例外</div>
+                        <div class="card-sub">某个日期的临时上班或休息安排会覆盖当天的周班次；未列出的日期仍按周班次执行。</div></div>
+                </div>
+                <div class="table-wrap">
+                    <table class="cap-table">
+                        <thead><tr><th>日期</th><th>安排</th><th>工作时段</th><th>说明</th><th class="row-actions-head" id="exceptionActionHead" hidden>维护</th></tr></thead>
+                        <tbody id="exceptionBody"><tr><td class="empty">正在读取…</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+            <p class="footer-note">跨夜班次的结束时间记为次日，例如 20:00—次日 06:00。当前模型使用统一班次日历，单台设备的故障、保养和停机时段仍在“停机 / 请假”中按设备登记。</p>
+        </div>
+    </main>
+</div>
+<nav class="mobile-nav" aria-label="手机端导航"><div class="mobile-nav-in" id="mobileNavIn"></div></nav>
+<div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
+<script src="/common.js" defer></script>
+<script src="/calendar.js" defer></script>
+</body>
+</html>

@@ -1,7 +1,5 @@
-# 当前 validator.py / replan.py / tests 只使用 Python 标准库。
-# 刘的数据读取与排产算法、谷的 Streamlit 页面合并后，在此补充：
-# pandas
-# openpyxl
-# xlrd
-# streamlit
-# plotly
+streamlit>=1.40
+plotly>=5.24
+pandas>=2.2
+openpyxl>=3.1
+xlrd>=2.0

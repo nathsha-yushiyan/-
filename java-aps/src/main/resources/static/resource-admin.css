@@ -1,0 +1,37 @@
+/* PC resource administration */
+.efficiency-editor {
+    display: grid;
+    gap: 8px;
+    margin: 10px 0;
+}
+
+.efficiency-row {
+    display: grid;
+    grid-template-columns: minmax(160px, 1.4fr) 110px 130px auto;
+    gap: 8px;
+    align-items: center;
+}
+
+.efficiency-row .input {
+    min-width: 0;
+}
+
+.qualification-grid {
+    max-height: 300px;
+    overflow-y: auto;
+    padding: 4px;
+}
+
+.row-actions-head {
+    width: 88px;
+}
+
+@media print {
+    #createResourceBtn,
+    #inactiveToggleWrap,
+    .row-actions-head,
+    #resourceBody .row-actions,
+    #resourceBody td:last-child:has(button) {
+        display: none !important;
+    }
+}

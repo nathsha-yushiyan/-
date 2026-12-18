@@ -27,22 +27,39 @@ from typing import Any, Iterable, Mapping
 # ---------------------------------------------------------------------------
 
 _FIELD_ALIASES: dict[str, tuple[str, ...]] = {
-    "order_id": ("order_id", "订单编号", "订单号", "生产订单号"),
-    "operation_id": ("operation_id", "工序编号", "工序号", "工序代码", "工序名称"),
+    "order_id": ("order_id", "生产编号", "生产令号", "订单编号", "订单号", "生产订单号"),
+    "production_id": ("production_id", "生产编号", "生产令号", "流水号"),
+    "customer_order_id": ("customer_order_id", "客户订单编号", "订单编号", "订单号"),
+    "operation_id": (
+        "operation_id",
+        "工序编号",
+        "工序号",
+        "工序代码",
+        "工序名称",
+        "加工工序内容",
+    ),
     "sequence": ("sequence", "op_sequence", "工序顺序", "顺序", "序号"),
-    "product_id": ("product_id", "产品编号", "产品号", "零件编号", "图号"),
+    "product_id": ("product_id", "产品编号", "产品号", "零件编号", "零件图号", "图号"),
     "quantity": ("quantity", "qty", "数量", "生产数量"),
     "machine_id": ("machine_id", "equipment_id", "device_id", "设备编号", "设备号", "设备名称"),
     "worker_id": ("worker_id", "operator_id", "人员编号", "员工编号", "操作工编号", "姓名"),
     "start_time": ("start_time", "start", "开始时间", "开工时间"),
     "end_time": ("end_time", "end", "finish_time", "结束时间", "完工时间"),
-    "due_date": ("due_date", "due", "delivery_date", "交期", "交付日期"),
+    "due_date": ("due_date", "due", "delivery_date", "交期", "要求交期", "客户要求交期", "交付日期"),
     "status": ("status", "state", "状态", "任务状态", "进度状态"),
     "version": ("version", "plan_version", "版本", "计划版本"),
     "note": ("note", "remark", "reason", "备注", "异常原因", "无法安排原因"),
     "priority": ("priority", "优先级"),
     "duration_hours": ("duration_hours", "processing_hours", "工时", "加工工时"),
-    "setup_hours": ("setup_hours", "prepare_hours", "准备时间", "换型时间"),
+    "setup_hours": (
+        "setup_hours",
+        "prepare_hours",
+        "准备时间",
+        "换型时间",
+        "首件调试（准备工时）",
+        "首件调试 / （准备工时）",
+        "首件调试",
+    ),
     "hours_per_unit": ("hours_per_unit", "unit_hours", "单件工时", "单件加工时间"),
     "required_skill": ("required_skill", "skill", "技能要求", "所需技能", "工种"),
     "required_level": ("required_level", "min_level", "技能等级要求", "要求等级", "技能等级要求"),
@@ -53,6 +70,7 @@ _FIELD_ALIASES: dict[str, tuple[str, ...]] = {
         "设备组",
         "设备类别",
         "工序设备类型",
+        "加工机台",
     ),
     "allowed_machines": ("allowed_machines", "machine_ids", "可使用设备", "可选设备"),
     "skill": ("skill", "skill_name", "技能名称", "技能", "工种"),
@@ -248,7 +266,14 @@ class DataIndex:
 
     def __init__(self, data: Any = None):
         self.data = data if isinstance(data, Mapping) else {}
-        self.orders = self._index_by("orders", "order_id")
+        self.order_rows = self._table("orders")
+        # 同时接受生产编号和客户订单号查询；原始 WIP 中应优先用生产编号作为排产主键。
+        self.orders: dict[str, dict[str, Any]] = {}
+        for order_row in self.order_rows:
+            for id_field in ("order_id", "production_id"):
+                key = as_text(get_field(order_row, id_field))
+                if key:
+                    self.orders[key] = order_row
         self.machines = self._index_by("machines", "machine_id")
         self.workers = self._index_by("workers", "worker_id")
         self.operations = self._table("operations")

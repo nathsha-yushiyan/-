@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0a0d12">
+    <title>异常模拟与重排 · 一木乐业机加排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/schedule.css">
+</head>
+<body data-page="exceptions">
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand"><div class="brand-mark">AI</div><div><div class="brand-title">一木乐业机加排产</div><div class="brand-sub">YIMU APS</div></div></div>
+        <nav class="nav" id="desktopNav" aria-label="主导航"></nav>
+        <div class="side-foot"><div id="userBox"></div><div><span class="status-dot"></span>异常记录可追溯、可提前恢复<br>不会自动覆盖已发布计划</div></div>
+    </aside>
+    <main class="main">
+        <header class="topbar">
+            <div><h1 class="page-title">异常模拟与重排</h1>
+                <p class="page-sub">登记设备停机、人员请假或急单变化后生成独立试排，对比延期与资源变化，再由计划员确认发布。</p></div>
+            <div class="top-actions">
+                <button class="btn" id="refreshBtn" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>刷新</span></button>
+                <button class="btn primary" id="exceptionPreviewBtn" type="button" data-roles="ADMIN,PLANNER"><svg class="icon"><use href="#i-play"/></svg><span>按当前异常试排</span></button>
+            </div>
+        </header>
+        <div class="content">
+            <section class="scenario-grid grid">
+                <article class="card scenario-card">
+                    <div class="scenario-icon"><svg class="icon"><use href="#i-downtime"/></svg></div>
+                    <div class="scenario-title">设备故障 / 停机</div>
+                    <div class="scenario-desc">登记设备不可用区间。重排时该设备不分配新任务，已开工工序按实际资源保留。</div>
+                    <button class="btn small primary" id="addDowntimeTop" type="button" data-roles="ADMIN,PLANNER">登记停机</button>
+                </article>
+                <article class="card scenario-card">
+                    <div class="scenario-icon amber"><svg class="icon"><use href="#i-user"/></svg></div>
+                    <div class="scenario-title">人员请假</div>
+                    <div class="scenario-desc">人员与设备资格同时参与排产。请假只占用该人员的可用时间，不删除历史记录。</div>
+                    <button class="btn small primary" id="addLeaveTop" type="button" data-roles="ADMIN,PLANNER">登记请假</button>
+                </article>
+                <article class="card scenario-card">
+                    <div class="scenario-icon purple"><svg class="icon"><use href="#i-plus"/></svg></div>
+                    <div class="scenario-title">新增急单 / 插单</div>
+                    <div class="scenario-desc">不增加客户优先级权重；把交期提前并生成试排，系统仍按交期、下单时间和订单顺序稳定排产。</div>
+                    <a class="btn small primary" href="/index.html?new=1" data-roles="ADMIN,PLANNER">新增订单</a>
+                </article>
+            </section>
+
+            <div class="exception-notice" id="exceptionNotice">
+                <svg class="icon"><use href="#i-warning"/></svg>
+                <span>保存异常只会改变后续试排的输入，不会自动重排或覆盖当前发布版本。恢复/取消后也请重新试排并核对影响。</span>
+            </div>
+
+            <div class="exception-grid">
+                <section class="card">
+                    <div class="card-head"><div><div class="card-title"><span class="bar"></span>设备停机记录</div>
+                        <div class="card-sub">未来记录可取消；进行中的记录可提前恢复</div></div>
+                        <button class="btn small" id="addDowntimeBtn" type="button" data-roles="ADMIN,PLANNER">新增</button></div>
+                    <div class="table-wrap"><table class="data-table exception-table">
+                        <thead><tr><th>设备</th><th>开始</th><th>结束</th><th>类型 / 原因</th><th>状态</th><th>操作</th></tr></thead>
+                        <tbody id="downtimeBody"><tr><td colspan="6" class="empty">正在读取…</td></tr></tbody>
+                    </table></div>
+                </section>
+                <section class="card">
+                    <div class="card-head"><div><div class="card-title"><span class="bar"></span>人员请假记录</div>
+                        <div class="card-sub">排班日历与资格共同决定可分配任务</div></div>
+                        <button class="btn small" id="addLeaveBtn" type="button" data-roles="ADMIN,PLANNER">新增</button></div>
+                    <div class="table-wrap"><table class="data-table exception-table">
+                        <thead><tr><th>人员</th><th>开始</th><th>结束</th><th>原因</th><th>状态</th><th>操作</th></tr></thead>
+                        <tbody id="leaveBody"><tr><td colspan="6" class="empty">正在读取…</td></tr></tbody>
+                    </table></div>
+                </section>
+            </div>
+            <p class="footer-note">故障、停机、请假均使用业务本地时间。这里不直接修改已发布方案，所有差异通过新版本和对比结果留痕。</p>
+        </div>
+    </main>
+</div>
+<nav class="mobile-nav" aria-label="手机端导航"><div class="mobile-nav-in" id="mobileNavIn"></div></nav>
+<div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
+<script src="/common.js" defer></script>
+<script src="/schedule-common.js" defer></script>
+<script src="/exceptions.js" defer></script>
+</body>
+</html>

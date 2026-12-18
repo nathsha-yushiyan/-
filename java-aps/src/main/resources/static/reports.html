@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0a0d12">
+    <title>报工与追溯 · 一木乐业机加排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/schedule.css">
+</head>
+<body data-page="reports">
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-mark">AI</div>
+            <div><div class="brand-title">一木乐业机加排产</div><div class="brand-sub">YIMU APS</div></div>
+        </div>
+        <nav class="nav" id="desktopNav" aria-label="主导航"></nav>
+        <div class="side-foot">
+            <div id="userBox"></div>
+            <div><span class="status-dot"></span>工序报工 · 幂等提交 · 操作留痕</div>
+        </div>
+    </aside>
+
+    <main class="main">
+        <header class="topbar">
+            <div>
+                <h1 class="page-title">报工与追溯</h1>
+                <p class="page-sub">按订单工序上报合格与报废数量；订单完工数量取最后一道工序，不累计各工序报工数。</p>
+            </div>
+            <div class="top-actions">
+                <button class="btn" id="refreshBtn" type="button">刷新</button>
+                <button class="btn primary" id="newReportBtn" type="button">
+                    <svg class="icon"><use href="#i-report"/></svg><span>登记报工</span>
+                </button>
+            </div>
+        </header>
+
+        <div class="content">
+            <div class="snapshot-notice" id="reportIdentity">
+                <svg class="icon"><use href="#i-user"/></svg>
+                <div>正在读取当前登录身份… 报工人由后端从登录会话取得，不能通过页面伪造。</div>
+            </div>
+            <div class="exception-notice" data-roles="ADMIN,PLANNER" hidden>
+                <svg class="icon"><use href="#i-warning"/></svg>
+                <div>报工只更新实际进度，<strong>不会自动覆盖已发布排产版本</strong>。如进度变化影响后续交期，请由计划员生成新的试排草稿，核对后再发布。</div>
+            </div>
+            <div class="exception-notice" data-roles="OPERATOR" hidden>
+                <svg class="icon"><use href="#i-report"/></svg>
+                <div>这里只显示<strong>你有资格操作且与工序兼容的设备</strong>对应的未完成工序；流水只显示你本人的报工记录。</div>
+            </div>
+
+            <section class="card">
+                <div class="card-head report-card-head">
+                    <div><div class="card-title"><span class="bar"></span><span id="operationCardTitle">工序进度</span></div>
+                        <div class="card-sub" id="operationSummary">按交期和订单顺序显示可报工工序</div></div>
+                    <div class="report-filters">
+                        <span class="order-filter-chip" id="orderFilterChip" hidden></span>
+                        <input class="input" id="keywordInput" type="search" placeholder="生产编号 / 客户单号 / 产品 / 工序" aria-label="搜索工序">
+                        <label class="check-label" data-roles="ADMIN,PLANNER" hidden><input type="checkbox" id="includeCompleted"> 包含已完成</label>
+                        <button class="btn small" id="searchBtn" type="button">查询</button>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table report-operation-table">
+                        <thead><tr><th>生产编号 / 订单</th><th>工序</th><th>合格进度</th><th>剩余可报</th><th>交期</th><th>实际设备 / 人员</th><th>状态</th><th>操作</th></tr></thead>
+                        <tbody id="operationBody"><tr><td colspan="8" class="empty">正在读取工序…</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="card report-log-card">
+                <div class="card-head">
+                    <div><div class="card-title"><span class="bar"></span><span id="reportCardTitle">最近报工流水</span></div>
+                        <div class="card-sub" id="reportCardSub">每次提交独立留痕；网络重试使用同一提交编号，不会重复增加数量</div></div>
+                    <button class="btn small ghost" id="exportReportsBtn" type="button" data-roles="ADMIN,PLANNER" hidden>导出 CSV</button>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table report-log-table">
+                        <thead><tr><th>报工时间</th><th>生产编号 / 工序</th><th>合格 / 报废</th><th>实际工时</th><th>设备 / 人员</th><th>提交账号</th></tr></thead>
+                        <tbody id="reportBody"><tr><td colspan="6" class="empty">正在读取报工流水…</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="card user-admin-card" data-roles="ADMIN">
+                <div class="card-head">
+                    <div><div class="card-title"><span class="bar"></span>账号与人员绑定</div>
+                        <div class="card-sub">计划员维护订单、工艺和排产；操作员只能看到本人可报工任务和本人流水，并以绑定人员身份报工</div></div>
+                    <button class="btn small primary" id="newUserBtn" type="button">新增账号</button>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table user-table">
+                        <thead><tr><th>用户名</th><th>姓名</th><th>角色</th><th>绑定人员</th><th>状态</th><th>创建时间</th><th>操作</th></tr></thead>
+                        <tbody id="userBody"><tr><td colspan="7" class="empty">仅管理员可维护账号</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="card audit-card" data-roles="ADMIN">
+                <div class="card-head">
+                    <div><div class="card-title"><span class="bar"></span>操作审计</div>
+                        <div class="card-sub">登录、订单、工艺、排产、发布、异常和报工操作；不记录密码</div></div>
+                    <div class="report-filters">
+                        <select class="select" id="auditEntity">
+                            <option value="">全部对象</option>
+                            <option value="AUTH">登录认证</option>
+                            <option value="SALES_ORDER">销售订单</option>
+                            <option value="PROCESS_ROUTE">工艺路线</option>
+                            <option value="SCHEDULE_RUN">排产版本</option>
+                            <option value="EQUIPMENT_DOWNTIME">设备停机</option>
+                            <option value="PERSON_LEAVE">人员请假</option>
+                            <option value="WORK_REPORT">工序报工</option>
+                            <option value="USER">账号密码</option>
+                        </select>
+                        <button class="btn small" id="auditRefreshBtn" type="button">查询</button>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table audit-table">
+                        <thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>对象</th><th>编号</th><th>摘要</th><th>IP</th></tr></thead>
+                        <tbody id="auditBody"><tr><td colspan="7" class="empty">仅管理员可查看审计记录</td></tr></tbody>
+                    </table>
+                </div>
+                <div class="pager" id="auditPager"></div>
+            </section>
+        </div>
+    </main>
+</div>
+<nav class="mobile-nav" aria-label="手机端导航"><div class="mobile-nav-in" id="mobileNavIn"></div></nav>
+<script src="/common.js" defer></script>
+<script src="/reports.js" defer></script>
+</body>
+</html>

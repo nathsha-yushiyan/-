@@ -69,6 +69,7 @@ class ReplanResult(list):
         changes: list[dict[str, Any]],
         original: list[dict[str, Any]],
         message: str,
+        original_issues: Any = None,
     ):
         super().__init__(rows)
         self.issues = issues
@@ -77,9 +78,8 @@ class ReplanResult(list):
         self.changes = changes
         self.original = original
         self.message = message
-        self.new_late_orders = sorted(
-            late_order_ids(issues) - late_order_ids(validate_schedule(original))
-        )
+        before_late = late_order_ids(original_issues) if original_issues is not None else set()
+        self.new_late_orders = sorted(late_order_ids(issues) - before_late)
 
     @property
     def schedule(self) -> "ReplanResult":
@@ -202,9 +202,18 @@ def _make_task(row: Mapping[str, Any], index: DataIndex, urgent: bool = False) -
     end = as_datetime(get_field(row, "end_time"))
     duration = index.duration_hours(row, operation, order_id)
     due = index.due_date(order_id, row)
+    order_row = index.order(order_id)
+    production_id = as_text(get_field(row, "production_id")) or as_text(
+        get_field(order_row, "production_id")
+    )
+    customer_order_id = as_text(get_field(row, "customer_order_id")) or as_text(
+        get_field(order_row, "customer_order_id")
+    )
     return {
         "row": dict(row),
         "order_id": order_id,
+        "production_id": production_id,
+        "customer_order_id": customer_order_id,
         "operation_id": operation_id,
         "product_id": product_id,
         "operation": operation,
@@ -349,6 +358,7 @@ def _greedy_place(
     machine_busy = context["machine_busy"]
     worker_busy = context["worker_busy"]
     downtime = context["downtime"]
+    worker_downtime = context.get("worker_downtime", {})
     failed_machine = context.get("failed_machine", "")
     prefer_alternative = bool(context.get("prefer_alternative_machines"))
 
@@ -365,6 +375,11 @@ def _greedy_place(
     duration = float(task["duration"])
     from datetime import timedelta
 
+    worker_intervals_by_id = {
+        worker_id: list(worker_busy[worker_id]) + list(worker_downtime.get(worker_id, []))
+        for worker_id in workers
+    }
+
     feasible: list[tuple[int, datetime, datetime, int, str, str]] = []
     for machine_id in machines:
         machine_intervals = list(machine_busy[machine_id]) + list(downtime.get(machine_id, []))
@@ -373,7 +388,7 @@ def _greedy_place(
             if end >= earliest:
                 candidate_times.add(end)
         for worker_id in workers:
-            for start, end, *_ in worker_busy[worker_id]:
+            for start, end, *_ in worker_intervals_by_id[worker_id]:
                 if end >= earliest:
                     candidate_times.add(end)
 
@@ -387,7 +402,7 @@ def _greedy_place(
                 (
                     worker_id
                     for worker_id in workers
-                    if not _has_overlap(start, end, worker_busy[worker_id])
+                    if not _has_overlap(start, end, worker_intervals_by_id[worker_id])
                 ),
                 None,
             )
@@ -438,6 +453,8 @@ def _render_task(
     row.update(
         {
             "order_id": task["order_id"],
+            "production_id": task.get("production_id", ""),
+            "customer_order_id": task.get("customer_order_id", ""),
             "operation_id": task["operation_id"],
             "product_id": task["product_id"],
             "sequence": task["sequence"],
@@ -457,24 +474,26 @@ def _render_task(
 
 def _change_record(before: Mapping[str, Any], after: Mapping[str, Any]) -> dict[str, Any] | None:
     fields = ("start_time", "end_time", "machine_id", "worker_id")
-    changed = []
-    for field in fields:
-        old = before.get(field)
-        new = after.get(field)
-        if isinstance(old, datetime):
-            old = iso_time(old)
-        if isinstance(new, datetime):
-            new = iso_time(new)
-        if old != new:
-            changed.append(field)
+
+    def snapshot(row: Mapping[str, Any]) -> dict[str, Any]:
+        return {
+            "start_time": iso_time(as_datetime(get_field(row, "start_time"))),
+            "end_time": iso_time(as_datetime(get_field(row, "end_time"))),
+            "machine_id": as_text(get_field(row, "machine_id")) or None,
+            "worker_id": as_text(get_field(row, "worker_id")) or None,
+        }
+
+    old_values = snapshot(before)
+    new_values = snapshot(after)
+    changed = [field for field in fields if old_values[field] != new_values[field]]
     if not changed:
         return None
     return {
-        "order_id": before["order_id"],
-        "operation_id": before["operation_id"],
+        "order_id": as_text(get_field(before, "order_id")),
+        "operation_id": as_text(get_field(before, "operation_id")),
         "changed_fields": changed,
-        "before": {field: before.get(field) for field in fields},
-        "after": {field: after.get(field) for field in fields},
+        "before": old_values,
+        "after": new_values,
     }
 
 
@@ -679,9 +698,10 @@ def replan_schedule(
         )
 
     downtime: dict[str, list[tuple[datetime, datetime, str]]] = defaultdict(list)
+    worker_downtime: dict[str, list[tuple[datetime, datetime, str]]] = defaultdict(list)
     for interval in extract_downtime(extra_calendars, data):
-        if interval["resource_type"] == "machine":
-            downtime[interval["resource_id"]].append((interval["start"], interval["end"], interval["reason"]))
+        target = downtime if interval["resource_type"] == "machine" else worker_downtime
+        target[interval["resource_id"]].append((interval["start"], interval["end"], interval["reason"]))
 
     for task in ordered_pending:
         key_tuple = (task["order_id"], task["operation_id"])
@@ -726,6 +746,7 @@ def replan_schedule(
             "machine_busy": machine_busy,
             "worker_busy": worker_busy,
             "downtime": downtime,
+            "worker_downtime": worker_downtime,
             "failed_machine": failed_machine,
             "prefer_alternative_machines": prefer_alternative,
             "fixed_tasks": fixed_tasks,
@@ -790,6 +811,8 @@ def replan_schedule(
 
     final_calendars = list(extra_calendars)
     issues = validate_schedule(output_rows, data, final_calendars)
+    # 原计划必须使用同一份订单/交期数据，否则“新增延期”会把原有延期误判为新增。
+    original_issues = validate_schedule(original_rows, data)
     original_by_key = {
         (task["order_id"], task["operation_id"]): task["row"] for task in tasks if not task["urgent"]
     }
@@ -816,4 +839,5 @@ def replan_schedule(
         changes=changes,
         original=original_rows,
         message=message,
+        original_issues=original_issues,
     )

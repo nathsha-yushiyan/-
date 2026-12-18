@@ -2,8 +2,10 @@ __pycache__/
 *.py[cod]
 .venv/
 .pytest_cache/
-.streamlit/
+.streamlit/*
+!.streamlit/config.toml
 output/*
 !output/.gitkeep
 .env
 .env.*
+_branding-backup-20261217/

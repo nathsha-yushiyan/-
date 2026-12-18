@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0a0d12">
+    <title>登录 · 一木乐业机加排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/login.css">
+</head>
+<body class="login-page">
+<main class="login-shell">
+    <section class="login-brand-panel" aria-label="系统介绍">
+        <div class="login-brand">
+            <div class="brand-mark">AI</div>
+            <div><div class="brand-title">一木乐业机加排产</div><div class="brand-sub">YIMU APS</div></div>
+        </div>
+        <div class="login-message">
+            <div class="login-kicker">交期优先 · 工序级排产 · 版本可追溯</div>
+            <h1>让每一道工序、<br>每一台设备都清晰可控。</h1>
+            <p>订单、工艺、产能、异常和现场报工共用一份数据。试排不覆盖已发布计划，每次调整都有版本记录。</p>
+        </div>
+        <div class="login-features">
+            <span>有限能力排产</span><span>设备 / 人员双约束</span><span>PC 与手机内网共用</span>
+        </div>
+        <div class="login-version">正式 MVP · 本地试运行 · 全部使用虚拟演示数据</div>
+    </section>
+
+    <section class="login-form-panel">
+        <div class="login-form-wrap">
+            <h2>登录工作台</h2>
+            <p class="login-sub">使用管理员分配的账号进入。操作员的报工身份由账号自动绑定。</p>
+            <form id="loginForm" autocomplete="on">
+                <label class="login-field"><span>用户名</span>
+                    <input class="input" name="username" id="username" autocomplete="username" required maxlength="64" autofocus placeholder="请输入用户名">
+                </label>
+                <label class="login-field"><span>密码</span>
+                    <span class="password-wrap">
+                        <input class="input" type="password" name="password" id="password" autocomplete="current-password" required maxlength="72" placeholder="请输入密码">
+                        <button type="button" id="togglePassword" class="password-toggle" aria-label="显示密码">显示</button>
+                    </span>
+                </label>
+                <div class="login-error" id="loginError" role="alert" hidden></div>
+                <button class="btn primary login-submit" id="loginSubmit" type="submit">登录</button>
+            </form>
+            <p class="login-security">仅限授权人员使用。不要在公用电脑上保存密码；开放手机或内网访问前，请先修改初始密码。</p>
+
+            <form id="forcePasswordForm" class="force-password-card" autocomplete="off" hidden>
+                <h3>请先修改初始密码</h3>
+                <p class="login-sub">该账号使用统一的初始密码，首次登录必须设置自己的新密码后才能进入系统。</p>
+                <label class="login-field"><span>新密码（至少 8 位）</span>
+                    <input class="input" type="password" name="newPassword" minlength="8" maxlength="72" required autocomplete="new-password" placeholder="请输入新密码">
+                </label>
+                <label class="login-field"><span>再次输入新密码</span>
+                    <input class="input" type="password" name="confirmPassword" minlength="8" maxlength="72" required autocomplete="new-password" placeholder="请再次输入新密码">
+                </label>
+                <div class="login-error" id="forcePasswordError" role="alert" hidden></div>
+                <button class="btn primary login-submit" id="forcePasswordSubmit" type="submit">设置新密码并进入</button>
+            </form>
+        </div>
+    </section>
+</main>
+<script src="/common.js" defer></script>
+<script src="/login.js" defer></script>
+</body>
+</html>

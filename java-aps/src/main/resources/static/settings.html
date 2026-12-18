@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>系统设置 · 一木乐业机加排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/admin.css">
+</head>
+<body data-page="settings">
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand"><div class="brand-mark">AI</div><div><div class="brand-title">一木乐业机加排产</div><div class="brand-sub">YIMU APS</div></div></div>
+        <nav class="nav" id="desktopNav" aria-label="主导航"></nav>
+        <div class="side-foot"><div id="userBox"></div><div><span class="status-dot"></span>所有修改写入审计；默认保持交期优先和旧发布流程</div></div>
+    </aside>
+    <main class="main">
+        <header class="topbar">
+            <div><h1 class="page-title">系统设置</h1><p class="page-sub">排产、预警、审批、质量和性能参数。现场口径确认前，请保留默认值；保存后只影响后续计算。</p></div>
+            <div class="top-actions"><button class="btn" id="reloadBtn" type="button">放弃修改并刷新</button><button class="btn primary" id="saveBtn" type="button">保存设置</button></div>
+        </header>
+        <div class="content">
+            <div class="settings-notice"><strong>默认业务口径</strong><span>交期优先；不启用 A 类客户优先；允许同工序在产能不足时拆分；审批默认关闭。标记“流程接入中”的设置暂不产生对应业务约束，不能视为已生效。</span></div>
+            <div id="settingGroups" class="settings-groups"><div class="empty-state">正在读取设置…</div></div>
+        </div>
+    </main>
+</div>
+<nav class="mobile-nav" aria-label="移动端导航"><div class="mobile-nav-in" id="mobileNavIn"></div></nav>
+<script src="/common.js" defer></script>
+<script src="/settings.js" defer></script>
+</body>
+</html>

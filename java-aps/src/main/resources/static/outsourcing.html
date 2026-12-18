@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>外协与返工 · 一木乐业机加排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/batch.css">
+    <style>
+        .outsource-toolbar { display:flex; gap:12px; align-items:end; flex-wrap:wrap; }
+        .outsource-toolbar .form-field { min-width:180px; }
+        .outsource-toolbar .spacer { flex:1; }
+        .outsource-actions { display:flex; gap:6px; flex-wrap:wrap; }
+        .outsource-sub { color:var(--muted,#8b949e); font-size:12px; margin-top:4px; }
+        .outsource-warning { padding:10px 12px; border-radius:8px; background:rgba(210,153,34,.12); margin:10px 0; }
+        .outsource-detail-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px 18px; margin:0 0 18px; }
+        .outsource-detail-grid dt { color:var(--muted,#8b949e); font-size:12px; margin-bottom:4px; }
+        .outsource-detail-grid dd { margin:0; word-break:break-word; }
+        .outsource-events { margin-top:10px; }
+        @media print { .sidebar,.topbar,.mobile-nav,.no-print { display:none !important; } .main { margin:0 !important; } }
+    </style>
+</head>
+<body data-page="outsourcing">
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-mark">AI</div>
+            <div><div class="brand-title">一木乐业机加排产</div><div class="brand-sub">YIMU APS</div></div>
+        </div>
+        <nav class="nav" id="desktopNav" aria-label="主导航"></nav>
+        <div class="side-foot"><div id="userBox"></div><div><span class="status-dot"></span>外协事件累计 · 返工关联原报工</div></div>
+    </aside>
+    <main class="main">
+        <header class="topbar">
+            <div>
+                <h1 class="page-title">外协与返工</h1>
+                <p class="page-sub">厂商、发出、部分/全部返厂、验收和回厂复检形成闭环。外协工序的设备占用由排产 OUTSOURCING 模式处理，这里不重复扣内部设备。</p>
+            </div>
+            <div class="top-actions">
+                <button class="btn" id="refreshBtn" type="button">刷新</button>
+                <button class="btn" id="newVendorBtn" type="button" data-permission="outsourcing:edit" hidden>新增厂商</button>
+                <button class="btn primary" id="newOrderBtn" type="button" data-permission="outsourcing:edit" hidden>新建外协单</button>
+                <button class="btn" id="newReworkBtn" type="button" data-permission="rework:manage" hidden>登记返工</button>
+            </div>
+        </header>
+        <div class="content">
+            <div class="outsource-warning">
+                检验判定 REWORK 后先生成<strong>待计划员确认</strong>的返工建议，不占产能；计划员确认后累计原批次工序 rework_qty，并随下次排产计入产能需求。返工不创建销售订单。
+            </div>
+            <section class="card batch-toolbar">
+                <div class="outsource-toolbar">
+                    <label class="form-field"><span>生产编号</span><input class="input" id="productionNoFilter" placeholder="支持模糊匹配"></label>
+                    <label class="form-field"><span>外协状态</span><select class="select" id="statusFilter">
+                        <option value="">全部状态</option><option value="PLANNED">待发出</option><option value="SENT">已发出</option><option value="PARTIALLY_RETURNED">部分返厂</option><option value="RETURNED">已全部返厂</option><option value="ACCEPTED">已验收</option><option value="CANCELLED">已取消</option>
+                    </select></label>
+                    <label class="form-field"><span>厂商</span><select class="select" id="vendorFilter"><option value="">全部厂商</option></select></label>
+                    <button class="btn primary" id="searchBtn" type="button">查询</button>
+                    <button class="btn" id="resetBtn" type="button">重置</button>
+                </div>
+            </section>
+            <section class="card">
+                <div class="card-head"><div><div class="card-title"><span class="bar"></span>外协单</div>
+                    <div class="card-sub" id="orderSummary">发出和返回数量按事件累计，不允许超过外协数量或已发出未返回数量。</div></div></div>
+                <div class="table-wrap"><table class="data-table">
+                    <thead><tr><th>外协单号 / 厂商</th><th>生产编号 / 批次工序</th><th>数量（发出/返回）</th><th>发出 / 预计返回</th><th>返厂 / 周期</th><th>状态 / 费用</th><th>操作</th></tr></thead>
+                    <tbody id="orderRows"><tr><td colspan="7" class="empty">正在读取外协单…</td></tr></tbody>
+                </table></div>
+            </section>
+
+            <section class="card" id="reworkCard" style="margin-top:18px">
+                <div class="card-head"><div><div class="card-title"><span class="bar"></span>返工任务</div>
+                    <div class="card-sub">关联原订单、批次、订单工序、lot_operation 和可选原报工；不创建销售订单，不虚构排产任务。</div></div>
+                    <select class="select" id="reworkStatusFilter" style="max-width:160px">
+                        <option value="">全部返工状态</option><option value="SUGGESTED">待计划员确认</option><option value="OPEN">待处理</option><option value="IN_PROGRESS">返工中</option><option value="CLOSED">已关闭</option><option value="CANCELLED">已取消</option>
+                    </select>
+                </div>
+                <div class="table-wrap"><table class="data-table">
+                    <thead><tr><th>创建时间 / 订单</th><th>批次 / 工序</th><th>原因 / 数量</th><th>质量损失 / 工时</th><th>原报工 / 检验</th><th>状态 / 排产接入</th><th>操作</th></tr></thead>
+                    <tbody id="reworkRows"><tr><td colspan="7" class="empty">正在读取返工任务…</td></tr></tbody>
+                </table></div>
+            </section>
+
+            <section class="card" style="margin-top:18px">
+                <div class="card-head"><div><div class="card-title"><span class="bar"></span>外协厂商</div>
+                    <div class="card-sub">停用采用软停用，不删除历史外协单中的厂商名称快照。</div></div></div>
+                <div class="table-wrap"><table class="data-table">
+                    <thead><tr><th>厂商名称</th><th>联系人 / 电话</th><th>默认周期（天）</th><th>状态</th><th>操作</th></tr></thead>
+                    <tbody id="vendorRows"><tr><td colspan="5" class="empty">正在读取厂商…</td></tr></tbody>
+                </table></div>
+            </section>
+        </div>
+    </main>
+</div>
+<nav class="mobile-nav" aria-label="移动端导航"><div class="mobile-nav-in" id="mobileNavIn"></div></nav>
+<script src="/common.js" defer></script>
+<script src="/outsourcing.js" defer></script>
+</body>
+</html>

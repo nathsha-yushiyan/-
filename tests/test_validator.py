@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from validator import validate_schedule
+from validator import DataIndex, validate_schedule
 from tests.demo_data import cloned_schedule, find_row, make_data
 
 
@@ -170,6 +170,68 @@ class ValidatorTests(unittest.TestCase):
         find_row(schedule, "O1", "OP10")["worker_id"] = "W3"
         report = validate_schedule(schedule, data)
         self.assertNotIn("WORKER_SKILL_MISMATCH", {i["issue_type"] for i in report.errors})
+
+    def test_wip_production_numbers_are_unique_even_under_same_customer_order(self):
+        data = make_data()
+        data["orders"] = [
+            {
+                "生产编号": "YM26-001-1",
+                "订单编号": "YMLY-C05-QS260001",
+                "零件图号": "P1",
+                "数量": 10,
+                "要求交期": "2026-12-20 18:00:00",
+            },
+            {
+                "生产编号": "YM26-001-2",
+                "订单编号": "YMLY-C05-QS260001",
+                "零件图号": "P1",
+                "数量": 5,
+                "要求交期": "2026-12-21 18:00:00",
+            },
+        ]
+        schedule = [
+            {
+                "生产编号": "YM26-001-1",
+                "工序号": "OP10",
+                "设备编号": "M10",
+                "人员编号": "W1",
+                "开始时间": "2026-12-17T08:00:00",
+                "结束时间": "2026-12-17T10:00:00",
+                "状态": "未开始",
+            },
+            {
+                "生产编号": "YM26-001-2",
+                "工序号": "OP10",
+                "设备编号": "M10",
+                "人员编号": "W1",
+                "开始时间": "2026-12-17T13:00:00",
+                "结束时间": "2026-12-17T15:00:00",
+                "状态": "未开始",
+            },
+        ]
+        report = validate_schedule(schedule, data)
+        types = {issue["issue_type"] for issue in report}
+        self.assertNotIn("DUPLICATE_OPERATION", types)
+        self.assertNotIn("DUE_DATE_MISSING", types)
+        self.assertEqual(sum(t == "MISSING_OPERATION" for t in types), 1)
+        missing_orders = {i["order_id"] for i in report if i["issue_type"] == "MISSING_OPERATION"}
+        self.assertEqual(missing_orders, {"YM26-001-1", "YM26-001-2"})
+
+    def test_chinese_setup_and_unit_time_headers(self):
+        data = {
+            "orders": [{"生产编号": "P-1", "零件图号": "P1", "数量": 10}],
+            "operations": [
+                {
+                    "图号": "P1",
+                    "工序号": "OP10",
+                    "首件调试（准备工时）": 2,
+                    "单件加工时间": 0.1,
+                }
+            ],
+        }
+        index = DataIndex(data)
+        operation = index.operation("P-1", "OP10", "P1")
+        self.assertEqual(index.duration_hours({"quantity": 10}, operation, "P-1"), 3.0)
 
 
 if __name__ == "__main__":

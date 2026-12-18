@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0a0d12">
+    <title>经营 KPI · 一木乐业机加排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/kpi.css">
+</head>
+<body data-page="kpi">
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-mark">AI</div>
+            <div><div class="brand-title">一木乐业机加排产</div><div class="brand-sub">YIMU APS</div></div>
+        </div>
+        <nav class="nav" id="desktopNav" aria-label="主导航"></nav>
+        <div class="side-foot">
+            <div id="userBox"></div>
+            <div><span class="status-dot"></span>实际交付 · 质量 · 人员产出<br>NO_DATA 不以 0 替代</div>
+        </div>
+    </aside>
+
+    <main class="main">
+        <header class="topbar">
+            <div>
+                <h1 class="page-title">经营 KPI</h1>
+                <p class="page-sub">按业务发生日期核对实际结果；预测完工、计划负荷和实际绩效分别展示，不混为同一口径。</p>
+            </div>
+            <div class="top-actions">
+                <button class="btn" id="refreshBtn" type="button" title="按当前筛选刷新">
+                    <svg class="icon"><use href="#i-refresh"/></svg><span>刷新</span>
+                </button>
+                <button class="btn primary" id="exportBtn" type="button" data-permission="kpi:export" hidden>
+                    <svg class="icon"><use href="#i-download"/></svg><span>导出当前明细 CSV</span>
+                </button>
+            </div>
+        </header>
+
+        <div class="content kpi-content">
+            <section class="card kpi-filter-card" aria-labelledby="filterTitle">
+                <div class="kpi-filter-head">
+                    <div>
+                        <div class="card-title" id="filterTitle"><span class="bar"></span>统计范围</div>
+                        <div class="card-sub">日期均为包含结束日的自然日范围；各指标使用自己的业务日期，详见指标口径。</div>
+                    </div>
+                    <div class="kpi-generated" id="generatedAt">尚未读取 summary</div>
+                </div>
+                <form class="kpi-filter-form" id="filterForm">
+                    <label class="kpi-field">
+                        <span>快捷范围</span>
+                        <select class="select" id="datePreset">
+                            <option value="all">全部期间</option>
+                            <option value="7">近 7 天（含今天）</option>
+                            <option value="30">近 30 天（含今天）</option>
+                            <option value="90">近 90 天（近三个月，含今天）</option>
+                            <option value="180">近 180 天（近半年，含今天）</option>
+                            <option value="custom">自定义日期</option>
+                        </select>
+                    </label>
+                    <label class="kpi-field">
+                        <span>开始日期</span>
+                        <input class="input" id="fromInput" type="date" aria-label="开始日期">
+                    </label>
+                    <label class="kpi-field">
+                        <span>结束日期（含）</span>
+                        <input class="input" id="toInput" type="date" aria-label="结束日期">
+                    </label>
+                    <label class="kpi-field">
+                        <span>产线</span>
+                        <select class="select" id="lineSelect" aria-label="产线筛选">
+                            <option value="">全部产线</option>
+                        </select>
+                    </label>
+                    <label class="kpi-field">
+                        <span>客户编码</span>
+                        <select class="select" id="customerSelect" aria-label="客户筛选">
+                            <option value="">全部客户</option>
+                        </select>
+                    </label>
+                    <label class="kpi-field">
+                        <span>班组</span>
+                        <select class="select" id="groupSelect" aria-label="班组筛选">
+                            <option value="">全部班组</option>
+                        </select>
+                    </label>
+                    <div class="kpi-filter-actions">
+                        <button class="btn primary" id="applyFiltersBtn" type="submit">查询</button>
+                        <button class="btn" id="resetFiltersBtn" type="button">重置</button>
+                    </div>
+                </form>
+                <div class="kpi-filter-context" id="filterContext">尚未应用筛选；账号的数据权限仍由后端强制限制。</div>
+            </section>
+
+            <div id="dataNotice" class="kpi-notice" role="status" hidden></div>
+
+            <section class="kpi-boundary-grid" aria-label="预测与实际口径区别">
+                <article class="kpi-boundary">
+                    <div class="kpi-boundary-title">预测准时率 · 排产预计</div>
+                    <p>按排产版本的预计完工时间计算，属于计划预测，不是实际签收结果。KPI 接口没有返回该预测指标，本页不推算或替代展示。</p>
+                    <a class="kpi-text-link" href="/dashboard.html">前往交付总览查看排产预测值</a>
+                </article>
+                <article class="kpi-boundary actual">
+                    <div class="kpi-boundary-title">实际交付 KPI · 签收事实</div>
+                    <p>实际准时交付率只按 <code>received_at</code> 与销售订单 <code>due_at</code> 计算；没有已签收批次时显示 NO_DATA，不显示 0%。订单延期还受“当前筛选范围内最晚签收”的限制。</p>
+                </article>
+                <article class="kpi-boundary">
+                    <div class="kpi-boundary-title">计划负荷 · 不是实际工时或利用率</div>
+                    <p>设备/人员列表来自当前 PUBLISHED 排产任务的计划分钟。缺少核定可用产能时，设备利用率和人员负荷率保持 NO_DATA，不用自然时间或人数强行相除。</p>
+                </article>
+            </section>
+
+            <section id="metricSections" class="kpi-metric-sections" aria-label="经营汇总指标" aria-busy="true">
+                <div class="empty kpi-loading-panel">正在读取 summary 指标…</div>
+            </section>
+
+            <section class="card kpi-card" aria-labelledby="trendTitle">
+                <div class="card-head kpi-card-head">
+                    <div>
+                        <div class="card-title"><span class="bar"></span><span id="trendTitle">趋势</span></div>
+                        <div class="card-sub" id="trendSub">趋势项目仅由后端 trend 接口返回；未返回的期间不补零。</div>
+                    </div>
+                    <div class="kpi-controls">
+                        <label class="kpi-inline-field"><span>主题</span>
+                            <select class="select" id="trendMetric">
+                                <option value="delivery">交付</option>
+                                <option value="production">生产报工</option>
+                                <option value="rework">返工</option>
+                                <option value="inspection">检验</option>
+                                <option value="outsourcing">外协返回</option>
+                            </select>
+                        </label>
+                        <label class="kpi-inline-field"><span>指标</span>
+                            <select class="select" id="trendMeasure"></select>
+                        </label>
+                        <label class="kpi-inline-field"><span>粒度</span>
+                            <select class="select" id="trendGranularity">
+                                <option value="day">按日</option>
+                                <option value="week">按周</option>
+                                <option value="month">按月</option>
+                            </select>
+                        </label>
+                    </div>
+                </div>
+                <div class="kpi-basis" id="trendBasis">等待趋势数据…</div>
+                <div class="kpi-chart-wrap" id="trendChartWrap" aria-busy="true">
+                    <div class="kpi-chart" id="trendChart"></div>
+                    <div class="kpi-tooltip" id="trendTooltip" hidden></div>
+                </div>
+                <div class="kpi-table-wrap kpi-trend-table-wrap">
+                    <table class="data-table kpi-trend-table">
+                        <thead id="trendTableHead"></thead>
+                        <tbody id="trendTableBody">
+                            <tr><td class="empty">正在读取趋势…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <div class="kpi-two-col">
+                <section class="card kpi-card" aria-labelledby="groupTitle">
+                    <div class="card-head">
+                        <div>
+                            <div class="card-title"><span class="bar"></span><span id="groupTitle">班组产出</span></div>
+                            <div class="card-sub" id="groupSub">按报工流水中的当前班组聚合；跨工序数量会重复，不是最终订单产量。</div>
+                        </div>
+                    </div>
+                    <div class="kpi-table-wrap kpi-mid-table-wrap">
+                        <table class="data-table kpi-group-table">
+                            <thead>
+                            <tr>
+                                <th>班组</th><th>合格件次</th><th>报废件次</th><th>报工流水</th>
+                                <th>报工人数</th><th>当前 active 人数</th><th>人均 / 报工人数</th>
+                                <th>人均 / active 人数</th><th>已报分钟</th><th>分钟填报条数</th>
+                            </tr>
+                            </thead>
+                            <tbody id="groupBody"><tr><td colspan="10" class="empty">正在读取班组产出…</td></tr></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="card kpi-card" aria-labelledby="masterTitle">
+                    <div class="card-head">
+                        <div>
+                            <div class="card-title"><span class="bar"></span><span id="masterTitle">主数据完整性</span></div>
+                            <div class="card-sub" id="masterSub">当前 active 档案快照；日期和客户不作用，产线/班组只缩小检查范围。</div>
+                        </div>
+                    </div>
+                    <div class="kpi-master-body" id="masterBody">
+                        <div class="empty">正在读取主数据质量…</div>
+                    </div>
+                </section>
+            </div>
+
+            <section class="card kpi-card" aria-labelledby="resourceTitle">
+                <div class="card-head kpi-card-head">
+                    <div>
+                        <div class="card-title"><span class="bar"></span><span id="resourceTitle">设备 / 人员计划负荷</span></div>
+                        <div class="card-sub" id="resourceSub">仅当前 PUBLISHED 版本中 start_at 落入范围的任务；最多返回 500 条，按计划分钟降序。</div>
+                    </div>
+                    <label class="kpi-inline-field"><span>资源类型</span>
+                        <select class="select" id="resourceKind">
+                            <option value="equipment">设备</option>
+                            <option value="person">人员</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="kpi-table-wrap kpi-resource-table-wrap">
+                    <table class="data-table">
+                        <thead>
+                        <tr><th>资源编码</th><th>资源名称</th><th>当前班组</th><th>任务数</th><th>计划分钟</th><th>计划数量</th></tr>
+                        </thead>
+                        <tbody id="resourceBody"><tr><td colspan="6" class="empty">正在读取计划负荷…</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="card kpi-card" aria-labelledby="detailTitle">
+                <div class="card-head kpi-card-head">
+                    <div>
+                        <div class="card-title"><span class="bar"></span><span id="detailTitle">可对账明细</span></div>
+                        <div class="card-sub" id="detailBasis">选择明细类型后读取后端分页列定义与数据。</div>
+                    </div>
+                    <div class="kpi-controls">
+                        <label class="kpi-inline-field"><span>明细类型</span>
+                            <select class="select" id="detailType">
+                                <option value="delivery">交付批次</option>
+                                <option value="report">报工流水</option>
+                                <option value="rework">返工单</option>
+                                <option value="inspection">检验记录</option>
+                                <option value="outsourcing">外协返回</option>
+                            </select>
+                        </label>
+                        <label class="kpi-inline-field"><span>每页</span>
+                            <select class="select" id="detailSize">
+                                <option value="25">25 条</option>
+                                <option value="50" selected>50 条</option>
+                                <option value="100">100 条</option>
+                                <option value="200">200 条</option>
+                            </select>
+                        </label>
+                    </div>
+                </div>
+                <div class="kpi-detail-meta" id="detailMeta">尚未读取明细。</div>
+                <div class="kpi-table-wrap kpi-detail-table-wrap">
+                    <table class="data-table kpi-detail-table">
+                        <thead id="detailTableHead"></thead>
+                        <tbody id="detailTableBody">
+                            <tr><td class="empty">正在读取明细…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="kpi-pagination">
+                    <div id="pageInfo" class="kpi-page-info">共 — 条</div>
+                    <div class="kpi-page-actions">
+                        <button class="btn small" id="prevPageBtn" type="button" disabled>上一页</button>
+                        <button class="btn small" id="nextPageBtn" type="button" disabled>下一页</button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="card kpi-method-card">
+                <div class="card-head">
+                    <div>
+                        <div class="card-title"><span class="bar"></span>使用边界</div>
+                        <div class="card-sub">演示订单、缺失时间、未填写金额和主数据缺陷必须随指标一起阅读。</div>
+                    </div>
+                </div>
+                <div class="kpi-method-grid">
+                    <div><strong>NO_DATA</strong><p>表示缺少有效记录或分母，数值留空；即使分子、分母显示为 0，也不能把比率写成 0%。</p></div>
+                    <div><strong>PARTIAL</strong><p>表示只覆盖部分记录、当前快照或特定口径。卡片中的提示和“口径”弹窗会列出限制。</p></div>
+                    <div><strong>OK 仅表示可计算</strong><p>不代表绩效达标或质量良好；是否合格、延期或失败仍需看指标方向和原始明细。</p></div>
+                    <div><strong>CSV 与明细同范围</strong><p>导出为后端生成的当前类型全量 CSV，不受分页限制；需要 kpi:export 权限，GET 下载不额外添加 CSRF 请求头。</p></div>
+                </div>
+            </section>
+
+            <p class="footer-note">所有结果均来自当前系统已记录数据，不自动等同于真实经营绩效。演示或导入数据需另行核验。</p>
+        </div>
+    </main>
+</div>
+<nav class="mobile-nav" aria-label="手机端导航"><div class="mobile-nav-in" id="mobileNavIn"></div></nav>
+<div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
+<script src="/common.js" defer></script>
+<script src="/kpi.js" defer></script>
+</body>
+</html>

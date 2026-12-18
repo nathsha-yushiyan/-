@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.machining.aps.order.OrderMapper">
+
+    <sql id="summaryColumns">
+        o.id,
+        o.customer_order_no,
+        o.production_no,
+        o.product_name,
+        o.qty,
+        COALESCE((
+            SELECT oo.completed_qty
+            FROM order_operation oo
+            WHERE oo.order_id = o.id
+            ORDER BY oo.seq_no DESC
+            LIMIT 1
+        ), 0) AS completed_qty,
+        o.due_at,
+        o.order_date,
+        o.ready_at,
+        o.size_code,
+        o.route_code,
+        o.line_code,
+        l.short_name AS line_name,
+        o.material_ready,
+        o.program_ready,
+        o.status,
+        o.version,
+        (SELECT COUNT(*) FROM order_operation oo WHERE oo.order_id = o.id) AS operation_count,
+        (SELECT COUNT(*) FROM order_operation oo
+         WHERE oo.order_id = o.id AND oo.status = 'COMPLETED') AS completed_operation_count
+    </sql>
+
+    <sql id="orderFrom">
+        FROM sales_order o
+        JOIN production_line l ON l.code = o.line_code
+    </sql>
+
+    <sql id="orderWhere">
+        <where>
+            <if test="query.keyword != null">
+                AND (
+                    o.production_no LIKE CONCAT('%', #{query.keyword}, '%')
+                    OR o.customer_order_no LIKE CONCAT('%', #{query.keyword}, '%')
+                    OR o.product_name LIKE CONCAT('%', #{query.keyword}, '%')
+                )
+            </if>
+            <if test="query.status != null">
+                AND o.status = #{query.status}
+            </if>
+
+            <if test="query.dueFrom != null">
+                AND o.due_at &gt;= #{query.dueFrom}
+            </if>
+
+            <if test="query.dueTo != null">
+                AND o.due_at &lt; #{query.dueTo}
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectPage" resultType="com.machining.aps.order.OrderDtos$SummaryRow">
+        SELECT <include refid="summaryColumns"/>
+        <include refid="orderFrom"/>
+        <include refid="orderWhere"/>
+        ORDER BY o.due_at ASC, o.order_date ASC, o.id ASC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*)
+        FROM sales_order o
+        <include refid="orderWhere"/>
+    </select>
+
+    <select id="selectById" resultType="com.machining.aps.order.OrderPersistence$SalesOrder">
+        SELECT id, customer_order_no, production_no, product_name, qty,
+               due_at, planned_due_at, order_date, ready_at, size_code,
+               route_code, line_code, material_ready, program_ready, status, version
+        FROM sales_order
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectByProductionNo" resultType="com.machining.aps.order.OrderPersistence$SalesOrder">
+        SELECT id, customer_order_no, production_no, product_name, qty,
+               due_at, planned_due_at, order_date, ready_at, size_code,
+               route_code, line_code, material_ready, program_ready, status, version
+        FROM sales_order
+        WHERE production_no = #{productionNo}
+    </select>
+
+    <select id="selectSummaryById" resultType="com.machining.aps.order.OrderDtos$SummaryRow">
+        SELECT <include refid="summaryColumns"/>
+        <include refid="orderFrom"/>
+        WHERE o.id = #{id}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO sales_order (
+            customer_order_no, customer_code, customer_level, order_type, urgent_level,
+            customer_po_line, production_no, product_name, qty, required_good_qty,
+            production_qty, due_at, due_basis, shipping_buffer_minutes, internal_due_at,
+            planned_due_at, order_date, ready_at, size_code, route_code, line_code,
+            material_ready, program_ready, status
+        ) VALUES (
+            #{order.customerOrderNo}, #{order.customerCode}, #{order.customerLevel},
+            #{order.orderType}, #{order.urgentLevel}, #{order.customerPoLine},
+            #{order.productionNo}, #{order.productName}, #{order.qty},
+            #{order.requiredGoodQty}, #{order.qty}, #{order.dueAt}, 'COMPLETION',
+            #{order.shippingBufferMinutes}, #{order.internalDueAt},
+            #{order.plannedDueAt}, #{order.orderDate}, #{order.readyAt}, #{order.sizeCode},
+            #{order.routeCode}, #{order.lineCode}, #{order.materialReady},
+            #{order.programReady}, #{order.status}
+        )
+    </insert>
+
+    <insert id="insertOperation">
+        INSERT INTO order_operation (
+            order_id, seq_no, operation_name, operation_group, designated_equipment_code,
+            setup_minutes, unit_minutes, planned_qty, completed_qty,
+            scrap_qty, status, locked
+        ) VALUES (
+            #{operation.orderId}, #{operation.seqNo}, #{operation.operationName},
+            #{operation.operationGroup}, #{operation.designatedEquipmentCode},
+            #{operation.setupMinutes}, #{operation.unitMinutes}, #{operation.plannedQty},
+            #{operation.completedQty}, #{operation.scrapQty},
+            #{operation.status}, #{operation.locked}
+        )
+    </insert>
+
+    <select id="selectOperations" resultType="com.machining.aps.order.OrderPersistence$OrderOperation">
+        SELECT id, order_id, seq_no, operation_name, operation_group,
+               designated_equipment_code AS designatedEquipmentCode,
+               setup_minutes, unit_minutes, planned_qty, completed_qty,
+               scrap_qty, status, locked, actual_start_at, actual_end_at,
+               actual_equipment_code, actual_person_code, version
+        FROM order_operation
+        WHERE order_id = #{orderId}
+        ORDER BY seq_no
+    </select>
+
+    <select id="selectOperationViews" resultType="com.machining.aps.order.OrderDtos$OperationView">
+        SELECT id, seq_no, operation_name, operation_group,
+               designated_equipment_code AS designatedEquipmentCode,
+               setup_minutes, unit_minutes, planned_qty, completed_qty,
+               scrap_qty, status, locked, actual_start_at, actual_end_at,
+               actual_equipment_code, actual_person_code
+        FROM order_operation
+        WHERE order_id = #{orderId}
+        ORDER BY seq_no
+    </select>
+
+    <select id="maxCompletedQty" resultType="int">
+        SELECT COALESCE(MAX(completed_qty), 0)
+        FROM order_operation
+        WHERE order_id = #{orderId}
+    </select>
+
+    <update id="updateDelivery">
+        UPDATE sales_order
+        SET qty = #{qty},
+            due_at = #{dueAt},
+            internal_due_at = DATE_SUB(#{dueAt}, INTERVAL shipping_buffer_minutes MINUTE),
+            version = version + 1
+        WHERE id = #{id}
+          AND version = #{version}
+    </update>
+
+    <update id="updateOperationPlannedQty">
+        UPDATE order_operation
+        SET planned_qty = #{qty}
+        WHERE order_id = #{orderId}
+    </update>
+
+</mapper>

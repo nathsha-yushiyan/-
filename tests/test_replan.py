@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 from copy import deepcopy
+from datetime import datetime
 
 from replan import ReplanError, replan_schedule
 from validator import as_datetime, validate_schedule
@@ -125,6 +126,60 @@ class MachineFailureTests(unittest.TestCase):
         self.event["end_time"] = "2026-12-17T08:00:00"
         with self.assertRaises(ReplanError):
             replan_schedule(self.schedule, self.event, self.data, {"replan_time": BASELINE})
+
+    def test_worker_downtime_is_avoided(self):
+        self.data["downtime"] = [
+            {
+                "worker_id": "W1",
+                "start_time": "2026-12-17T08:00:00",
+                "end_time": "2026-12-17T12:00:00",
+                "reason": "技能培训",
+            }
+        ]
+        result = replan_schedule(self.schedule, self.event, self.data, {"replan_time": BASELINE})
+        self.assertTrue(result.success, [i["message"] for i in result.issues.errors])
+        affected = find_row(result, "O1", "OP10")
+        self.assertEqual(affected["worker_id"], "W3")
+        self.assertNotEqual(affected["worker_id"], "W1")
+
+    def test_existing_late_orders_are_not_reported_as_new(self):
+        # 交期只存在于 orders 表，不在排产行中；原计划 O1/O2 本来就已经延期。
+        for order in self.data["orders"]:
+            order["due_date"] = "2026-12-17T11:00:00"
+        for row in self.schedule:
+            row.pop("due_date", None)
+
+        result = replan_schedule(self.schedule, self.event, self.data, {"replan_time": BASELINE})
+        self.assertIn("O1", {i["order_id"] for i in result.issues if i["issue_type"] == "LATE_ORDER"})
+        self.assertEqual(result.new_late_orders, [])
+
+    def test_chinese_datetime_fields_do_not_create_false_changes(self):
+        original_row = find_row(self.schedule, "O2", "OP10")
+        converted = {
+            "订单号": original_row["order_id"],
+            "工序号": original_row["operation_id"],
+            "设备编号": original_row["machine_id"],
+            "人员编号": original_row["worker_id"],
+            "开始时间": datetime.fromisoformat(original_row["start_time"]),
+            "结束时间": datetime.fromisoformat(original_row["end_time"]),
+            "状态": "未开始",
+            "版本": "v1",
+        }
+        for index, row in enumerate(self.schedule):
+            if row["order_id"] == "O2" and row["operation_id"] == "OP10":
+                self.schedule[index] = converted
+                break
+
+        result = replan_schedule(self.schedule, self.event, self.data, {"replan_time": BASELINE})
+        unchanged_change = next(
+            (
+                change
+                for change in result.changes
+                if change["order_id"] == "O2" and change["operation_id"] == "OP10"
+            ),
+            None,
+        )
+        self.assertIsNone(unchanged_change)
 
 
 if __name__ == "__main__":
