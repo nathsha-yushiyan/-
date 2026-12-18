@@ -19,7 +19,10 @@ a{color:inherit;text-decoration:none}
 .brand-mark{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,#3b82f6,#06b6d4);display:grid;place-items:center;color:#fff;font-weight:800;font-size:14px;box-shadow:0 6px 18px rgba(37,99,235,.35)}
 .brand-title{font-size:16px;font-weight:700;color:#fff;letter-spacing:.5px;line-height:1.35}
 .brand-sub{font-size:10px;color:#7f9abb;letter-spacing:1.4px;margin-top:3px}
-.nav{display:flex;flex-direction:column;gap:5px}
+.nav{display:flex;flex:1;min-height:0;flex-direction:column;gap:5px;overflow-y:auto;padding-right:3px}
+.nav-group{display:flex;flex-direction:column;gap:3px;margin-bottom:9px}
+.nav-group-label{padding:5px 12px 3px;font-size:10px;letter-spacing:1.2px;color:#6f8197}
+.nav-group .nav-item{padding:9px 12px;font-size:13px}
 .nav-item{display:flex;align-items:center;gap:11px;padding:11px 13px;border-radius:9px;color:#a9bdd5;border:1px solid transparent;background:transparent;text-align:left;width:100%;transition:.16s}
 .nav-item:hover{background:rgba(255,255,255,.055);color:#eaf2fb}
 .nav-item.active{background:rgba(47,111,237,.22);color:#fff;border-color:rgba(96,165,250,.18);box-shadow:inset 3px 0 #60a5fa}
@@ -109,6 +112,8 @@ a{color:inherit;text-decoration:none}
 .filter-tab{border:0;background:transparent;color:var(--muted);padding:6px 11px;border-radius:6px;font-size:12px}
 .filter-tab.active{background:#fff;color:var(--primary);font-weight:700;box-shadow:0 1px 4px rgba(20,40,70,.08)}
 .table-wrap{overflow:auto;border-radius:0 0 var(--radius) var(--radius)}
+.pager{display:flex;align-items:center;gap:12px;justify-content:flex-end;padding:10px 20px;font-size:12px;color:var(--muted)}
+.pager .btn[disabled]{opacity:.5;cursor:not-allowed}
 .data-table{min-width:980px}
 .data-table th:first-child,.data-table td:first-child{padding-left:20px}
 .data-table th:last-child,.data-table td:last-child{padding-right:20px}
@@ -269,7 +274,7 @@ body{background-image:radial-gradient(760px 440px at 8% -10%,rgba(255,105,0,.13)
 .compare-old{color:#596574}.compare-label{color:var(--muted)}
 .event-item{background:rgba(255,255,255,.032);color:#b9c4d0}.event-dot{background:var(--primary)}
 .line-card{background:#12171e;border-color:var(--line)}.line-card:hover,.line-card.active{border-color:rgba(255,105,0,.45);box-shadow:0 8px 22px rgba(0,0,0,.2);transform:none}.line-card.active:after{color:var(--primary2);background:rgba(255,105,0,.12)}.line-name,.route-title{color:#e0e8f0}.line-desc,.route-sub{color:var(--muted)}.line-meta{color:var(--sub)}
-.route-template{border-bottom-color:var(--line2)}.route-op{background:#0d1218;border-color:var(--line)}.route-op-name{color:#cbd5e0}.route-op-time{color:var(--sub)}.route-op-group{color:var(--primary2)}.route-op:not(:last-child):after{color:#596574}.route-preview{background:#0b1015;border-color:var(--line)}.preview-op{color:#aab5c2}.preview-total{border-top-color:var(--line);color:#dce5ee}
+.route-template{border-bottom-color:var(--line2)}.route-op{background:#0d1218;border-color:var(--line)}.route-op-name{color:#cbd5e0}.route-op-time{color:var(--sub)}.route-op-group{color:var(--primary2)}.route-designated-edit{display:flex;align-items:flex-end;gap:8px;margin-top:7px;flex-wrap:wrap}.route-designated-edit .field-hint{flex:1 1 100%}.route-designated-edit .select{width:auto;min-width:180px;padding:6px 9px;font-size:12px}.route-op-designated{margin-left:8px;padding:1px 7px;border-radius:999px;background:rgba(216,91,0,.16);color:#ffad72;font-size:10px}.route-op:not(:last-child):after{color:#596574}.route-preview{background:#0b1015;border-color:var(--line)}.preview-op{color:#aab5c2}.preview-total{border-top-color:var(--line);color:#dce5ee}
 .guide-item{color:#aab5c2}.guide-item b{color:#dce5ee}
 .cap-table th{background:#0e1319;color:var(--muted)}.cap-table th,.cap-table td{border-bottom-color:var(--line2)}.day-chart{border-bottom-color:var(--line)}.day-label,.day-value{color:var(--muted)}
 .trace-head{background:#0d1218}.trace-no{color:var(--primary2)}.trace-step{background:#0d1218;border-color:var(--line)}.trace-step .step-title{color:var(--muted)}.trace-step.pending .step-state{color:#596574}

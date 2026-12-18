@@ -1,6 +1,6 @@
 # 一木乐业机加排产系统（正式 MVP）
 
-面向机加订单的工序级排产、版本对比、异常处理、工序报工和审计系统。PC 与手机浏览器共用同一个 Spring Boot 服务和 MySQL 数据库，不需要 Node 构建链或公网 CDN。
+面向机加订单的工序级排产、版本对比、异常处理、工序报工和审计系统，定位是**便于二次开发的企业排产系统**：业务分层清晰（controller/service/persistence/mapper），前端为零构建原生 HTML/JS，排产规则集中可替换，Excel 导入通过「原生适配层 + 通用映射」支持新增厂家表型，157 个自动化测试为二开改动兜底。PC 与手机浏览器共用同一个 Spring Boot 服务和 MySQL 数据库，不需要 Node 构建链或公网 CDN。
 
 > 当前状态：M0—M4 的代码、自动化测试、原生 Windows 脚本、Docker 单机交付配置及本机虚拟数据验证已完成。**真实主数据核对、接收方现场重启/备份恢复、另一台 PC 和手机内网验收仍必须在实际使用环境完成。** 未完成这些验收前，不应把系统视为正式上线。
 
@@ -17,11 +17,13 @@
 - 试排草稿、发布、基线、两版比较、甘特图、设备/人员负荷和 CSV 导出；
 - 设备停机、人员请假及恢复/取消，不静默覆盖已发布计划；
 - 工序报工、合格/不合格数量校验、幂等提交、并发防超量和报工流水；
-- 会话登录、BCrypt 密码、CSRF、`ADMIN / PLANNER / OPERATOR` 权限；
+- 会话登录、BCrypt 密码、CSRF、`ADMIN / PLANNER / OPERATOR` 角色与检验员岗位权限模板；
 - 管理员账号新增、编辑、启停、人员绑定和重置密码；
+- Excel 导入预览（设备、人员、工艺工时、在制订单）：先解析校验、人工确认后才提交，支持错误行导出和字段映射保存；**厂家原始 Excel 可直接上传**（设备清单合并编号自动展开、人员技能表部门合并单元格回填与自动编号、在制总表多行表头与未完成数量过滤、工时定额卡宽表转工序），支持姓名/质量编号脱敏；
+- 可选体验账号开关（默认关闭），一键生成带【体验】前缀的四个角色账号，首次登录强制改密；
 - 登录、订单、工艺、排产、发布、异常、报工和账号审计。
 
-当前明确不包含：设备效率系数、客户优先级、自动 Excel 导入、返工/拆分/并行批次、复杂遗传算法、APK/小程序、公网部署和自动开机常驻服务。真实生产编号前缀、工艺路线、设备/人员资格、班次和工时仍需现场确认；`YM-DEMO-` 只是虚拟前缀。
+当前明确不包含：设备效率系数、客户优先级、返工/拆分/并行批次、复杂遗传算法、APK/小程序、公网部署和自动开机常驻服务。真实生产编号前缀、工艺路线、设备/人员资格、班次和工时仍需现场确认；`APS-DEMO-` 只是虚拟前缀。
 
 ## 2. 运行环境
 
@@ -41,7 +43,7 @@
 
 ```bat
 copy .env.example .env
-rem 编辑 .env，设置两个不同的强密码，并在真实数据环境设置 YIMU_SEED_DEMO=false
+rem 编辑 .env，设置两个不同的强密码；真实数据环境同时关闭演示业务数据和演示账号，并设置 APS_ADMIN_INITIAL_PASSWORD
 ops\docker\build.cmd
 ops\docker\up.cmd
 ```
@@ -74,7 +76,7 @@ GRANT ALL PRIVILEGES ON yimu_aps.* TO 'yimu_app'@'localhost';
 GRANT ALL PRIVILEGES ON yimu_aps.* TO 'yimu_app'@'127.0.0.1';
 ```
 
-Flyway 首次启动会自动建表。不要把本系统连接到 PlayEdu 或其他业务库，也不要在未知库上执行清理、恢复或迁移回滚。
+Flyway 首次启动会自动建表。不要把本系统连接到其他业务系统数据库，也不要在未知库上执行清理、恢复或迁移回滚。
 
 ### 4.2 建立本机配置
 
@@ -87,12 +89,12 @@ notepad config\local-env.cmd
 
 `config\local-env.cmd` 已被 `.gitignore` 忽略。按实际环境修改：
 
-- `YIMU_DB_HOST / PORT / NAME / USERNAME / PASSWORD`；
-- `YIMU_DB_URL` 中的主机、端口和库名，应与上面一致；
-- 首次本机验收保持 `YIMU_SERVER_ADDRESS=127.0.0.1`；
-- `YIMU_MYSQL_BIN` 指向 MySQL 的 `bin` 目录（备份/恢复脚本需要）。
+- `APS_DB_HOST / PORT / NAME / USERNAME / PASSWORD`；
+- `APS_DB_URL` 中的主机、端口和库名，应与上面一致；
+- 首次本机验收保持 `APS_SERVER_ADDRESS=127.0.0.1`；
+- `APS_MYSQL_BIN` 指向 MySQL 的 `bin` 目录（备份/恢复脚本需要）。
 
-如果不希望把数据库密码保存在配置文件中，可将 `YIMU_DB_PASSWORD` 留空；备份/恢复脚本会隐藏输入密码。应用启动则仍需通过环境变量或本机配置提供密码。若密码中包含百分号，在 CMD 配置文件中需写成两个百分号。
+如果不希望把数据库密码保存在配置文件中，可将 `APS_DB_PASSWORD` 留空；备份/恢复脚本会隐藏输入密码。应用启动则仍需通过环境变量或本机配置提供密码。若密码中包含百分号，在 CMD 配置文件中需写成两个百分号。
 
 ### 4.3 构建并启动
 
@@ -101,7 +103,7 @@ ops\windows\build.cmd
 ops\windows\start.cmd
 ```
 
-构建脚本默认执行 `mvn -DskipTests package`。如需传入 Maven 参数，可执行 `ops\windows\build.cmd <参数>`；运行 `test` 前必须按第 9 节配置独立的 `yimu_aps_test` 和 `YIMU_TEST_DB_*`，不能让测试指向正式库。
+构建脚本默认执行 `mvn -DskipTests package`。如需传入 Maven 参数，可执行 `ops\windows\build.cmd <参数>`；运行 `test` 前必须按第 9 节配置独立的 `yimu_aps_test` 和 `APS_TEST_DB_*`，不能让测试指向正式库。
 
 启动成功后访问：
 
@@ -109,15 +111,11 @@ ops\windows\start.cmd
 http://127.0.0.1:8080/login.html
 ```
 
-首次启动会自动执行数据库迁移，并在账号不存在时创建虚拟初始账号：
+首次启动会自动执行数据库迁移。若不存在启用的 ADMIN，必须在 `config\local-env.cmd` 中设置 8—72 位的 `APS_ADMIN_INITIAL_PASSWORD`，系统才会创建首个 `admin`；未设置或不合规时启动失败。已有启用 ADMIN 时不会重置密码。
 
-| 用户名 | 初始密码 | 角色 |
-|---|---|---|
-| `admin` | `Admin@123456` | 管理员 |
-| `planner` | `Planner@123456` | 计划员 |
-| `operator` | `Operator@123456` | 操作员；存在 `P01` 时绑定 `P01` |
+只有显式设置 `APS_SEED_DEMO_USERS=true` 的隔离演示环境才会创建 `planner/operator` 演示账号；生产环境应设为 `false`。**关闭开关不会删除旧版本已经创建的账号。任何内网或真实数据使用前，仍须修改旧默认密码、停用不用的账号，并为实际使用人建立独立账号；操作员必须绑定本人的有效人员档案。**
 
-**这些是公开的虚拟初始密码。任何内网或真实数据使用前，必须登录后通过“修改密码”全部更换；不用的账号由管理员停用，操作员必须绑定本人的人员档案。** 初始化器只在账号不存在时创建，不会在每次启动时重置已修改的密码。
+需要给评审/参观人员提供试玩账号时，可在隔离演示环境**同时**显式设置 `APS_SEED_TRIAL=true` 与 `APS_CONFIRM_INSECURE_DEMO=true`（两者默认均为 `false`；只开一个时应用拒绝启动，不会静默放行）：系统创建 `trial-admin / trial-planner / trial-operator / trial-inspector` 四个带【体验】前缀的账号（检验员为操作员角色加检验岗位权限），统一初始密码由 `APS_TRIAL_PASSWORD` 指定（未设置时为 `Aps@trial123`），**首次登录强制修改密码**。真实数据环境不要开启该开关；关闭开关同样不会删除已创建的体验账号，应在账号管理页停用或删除。
 
 停止应用：在运行应用的命令行窗口按 `Ctrl+C`。MySQL 服务保持运行；不要直接删除 MySQL 数据目录。
 
@@ -132,6 +130,33 @@ http://127.0.0.1:8080/login.html
 7. 需要追溯时查看版本、任务、报工流水和管理员审计。
 
 保存订单、修改交期、报工或登记异常**不会自动覆盖已发布计划**。新增订单后自动生成的也只是 `ORDER_CHANGE` 草稿；是否发布由计划员确认。
+
+### 5.1 Excel 批量导入（含厂家原表直导）
+
+「数据导入」页按业务类型（设备、人员、工艺工时、在制订单）上传 Excel/CSV：系统先解析并给出**预览**（字段识别结果、错误行、告警），确认无误后才提交入库；错误行可导出 CSV 修改后重传，字段映射可保存复用。单文件上限 10MB、20000 行、512 个有效列。
+
+可下载标准模板填写；以下**厂家原始表格可直接上传**，系统自动识别原表结构（原表直导默认开启，`mappingJson` 中设 `"nativeLayout":"off"` 可关闭）：
+
+- `设备清单2509.xls`：合并编号（如 `YM-SC-CNC06、08`）自动展开为多台设备，推断设备组/规格/尺寸；
+- `主要设备清单-YM2612.xls`：`隶属车间` 映射为产线（车间名与系统产线编码不一致时用 `native.lineCodeMap` 映射）；
+- `现有人员技能等级划分.xlsx`：部门合并单元格自动向下填充，人员编号按行自动生成（默认 `P001` 起，可用 `native.personCodePrefix` 改前缀），技能等级取高级/中级/初级；
+- `生产在制总表参考.xlsx`：两行表头，只导入未完成数量大于 0 且未交付/退料/取消的行；订单编号缺失回退生产编号、名称缺失回退图号、交期缺失回退下单日期（均逐行告警）；工件尺寸按名称/图号关键字粗推，提交前需核对；
+- `技术工时统计-参考.xlsm`：工时定额卡片按「加工机台 × 数量桶」宽表展开为工序，机台作为工艺组（不绑定具体设备），首件调试/单件时间分别作为准备/单件工时（分钟）；质量检验、库房入库也作为工序导入并告警，可在预览中取消。
+
+高级选项在导入页「高级」面板的 `mappingJson` 中填写，例如：
+
+```json
+{
+  "desensitize": true,
+  "native": {
+    "defaultLineCode": "L01",
+    "personCodePrefix": "P",
+    "lineCodeMap": {"精工车间": "L01", "空天车间": "L02"}
+  }
+}
+```
+
+`desensitize:true` 对人员姓名（仅留姓氏）和质量编号/系列号掩码，客户编号保留；`native.defaultLineCode` 为定额卡新工艺路线指定默认产线（须已存在）。导入在制订单不会补造历史报工：工序进度一律从 0 开始，未完成数量仅随导入记录暂存。
 
 ## 6. 原生 MySQL 备份与独立恢复演练（Docker 部署见交付手册）
 
@@ -185,7 +210,7 @@ ops\windows\restore-test.cmd D:\path\backup.sql -TargetDatabase yimu_aps_restore
 
 1. 给运行电脑设置固定内网 IP 或在路由器上做地址保留；
 2. 确认当前网络是受信任的“专用网络”，不要在公共 Wi-Fi 或不可信网络开放；
-3. 原生部署将 `config\local-env.cmd` 的 `YIMU_SERVER_ADDRESS` 改为运行电脑的实际内网 IPv4；Docker 部署将 `.env` 的 `YIMU_DOCKER_BIND` 改为该地址，例如 `192.168.1.50`，然后重新执行 `docker compose up -d`。不建议直接监听所有网卡；IP 改变后需同步修改；
+3. 原生部署将 `config\local-env.cmd` 的 `APS_SERVER_ADDRESS` 改为运行电脑的实际内网 IPv4；Docker 部署将 `.env` 的 `APS_DOCKER_BIND` 改为该地址，例如 `192.168.1.50`，然后重新执行 `docker compose up -d`。不建议直接监听所有网卡；IP 改变后需同步修改；
 4. 由用户或现场管理员检查 Windows 防火墙，只允许**专用网络、指定内网网段、TCP 8080**入站。不要做路由器端口映射、DMZ 或公网暴露；
 5. 在另一台内网 PC 和手机访问：
 
@@ -202,13 +227,16 @@ ops\windows\restore-test.cmd D:\path\backup.sql -TargetDatabase yimu_aps_restore
 
 ## 8. 切换到真实主数据
 
-不要直接在已有演示数据的库上把 `YIMU_SEED_DEMO` 改成 `false` 就认为演示数据已消失：该开关只阻止后续订单、设备等演示主数据初始化，不会删除已有订单、设备、人员或排产记录，也不会关闭初始账号创建。即使设为 `false`，首次启动仍会在账号不存在时创建 `admin/planner/operator`，必须按第 4 节修改或停用。
+不要直接在已有演示数据的库上把 `APS_SEED_DEMO` 改成 `false` 就认为演示数据已消失：该开关只阻止后续订单、设备等演示主数据初始化，不会删除已有订单、设备、人员或排产记录。`APS_SEED_DEMO_USERS=false` 也只停止创建新的 `planner/operator` 演示账号，不会删除或停用旧账号；必须按第 4 节人工修改密码并停用不需要的账号。
 
 正式试运行建议使用**全新的空 schema**，并在首次启动前设置：
 
 ```bat
-set "YIMU_SEED_DEMO=false"
-set "YIMU_PRODUCTION_NO_PREFIX=请替换为已确认的真实规则"
+set "APS_SEED_DEMO=false"
+set "APS_SEED_DEMO_USERS=false"
+rem 仅全新、尚无启用 ADMIN 的数据库需要设置；不要把真实密码提交到 Git
+set "APS_ADMIN_INITIAL_PASSWORD=请替换为强初始管理员密码"
+set "APS_PRODUCTION_NO_PREFIX=请替换为已确认的真实规则"
 ```
 
 然后由计划员/现场负责人录入并核对：
@@ -220,7 +248,7 @@ set "YIMU_PRODUCTION_NO_PREFIX=请替换为已确认的真实规则"
 - 订单生产编号、客户订单号、数量和交期；
 - 已开工/已完成的在制订单如何迁入。
 
-工艺路线修改只影响之后创建的订单；已有订单保留下单时的工序快照。若真实生产编号包含客户前缀、多位流水、零件或批次规则，应先确认规则再调整发号实现，不能继续把 `YM-DEMO-` 当作企业标准。
+工艺路线修改只影响之后创建的订单；已有订单保留下单时的工序快照。若真实生产编号包含客户前缀、多位流水、零件或批次规则，应先确认规则再调整发号实现，不能继续把 `APS-DEMO-` 当作企业标准。
 
 真实资料不得上传到外部 AI、公共网盘或未经批准的第三方服务。开发、测试和演示继续使用虚拟/脱敏数据。
 
@@ -229,30 +257,43 @@ set "YIMU_PRODUCTION_NO_PREFIX=请替换为已确认的真实规则"
 集成测试需要独立的 `yimu_aps_test` 库，不能指向开发库或正式库。测试会清理测试表，但 Flyway 配置为禁止 clean。
 
 ```bash
-YIMU_TEST_DB_URL='jdbc:mysql://127.0.0.1:3307/yimu_aps_test?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false' \
-YIMU_TEST_DB_USERNAME=root \
-YIMU_TEST_DB_PASSWORD='' \
+APS_TEST_DB_URL='jdbc:mysql://127.0.0.1:3307/yimu_aps_test?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false' \
+APS_TEST_DB_USERNAME=root \
+APS_TEST_DB_PASSWORD='' \
 mvn test
 ```
 
 请按本机实际端口、账号和密码修改。没有 MySQL 时不能用 H2 结果代替真实 MySQL 验证。
 
-截至 2026-12-15，真实 MySQL 全量测试为 **27 个测试，0 failures、0 errors**；另已在 Chromium/CDP 完成 **58 项浏览器检查，0 失败、0 JavaScript 运行时异常**，覆盖 1440px 和 390px 视口、订单/排产/版本/异常/报工/CSV/账号权限。Docker 全新命名卷还实测了 Flyway V1—V4、健康检查、登录/订单/试排/发布、`down/up` 数据保留、容器备份与独立 schema 恢复、默认不发布 MySQL 端口及调试覆盖仅绑定回环地址。上述是开发环境虚拟数据证据，不等于现场业务验收；详见 `docs/人工验收清单.md`。
+截至 2026-12-17，真实 MySQL 全量测试为 **157 个测试，0 failures、0 errors、0 skipped**，覆盖订单/工艺/排产/报工/质量/外协/导入（含五份厂家原表直导适配器与真实结构回归）/权限/审计等模块。当前 Docker 镜像已完成健康、真实登录、API 权限、容器安全配置和数据保留复核；具体证据与未完成的现场项目见 `docs/人工验收清单.md`。上述是开发环境虚拟数据证据，不等于现场业务验收。
 
-## 10. 常见问题
+## 10. 二次开发扩展点
 
-- **端口被占用**：修改 `YIMU_SERVER_PORT`，或找到并停止旧的测试应用；不要结束不认识的 Java 进程。
-- **连不上 MySQL**：检查服务是否启动、端口是否为 3306/3307、账号 Host 是否匹配以及 `YIMU_DB_URL` 是否一致。
+系统按通用企业排产平台设计，厂家差异通过配置和适配器消化，而不是改核心代码：
+
+- **新增一种厂家 Excel 表型**：在 `com.machining.aps.importer` 中实现 `NativeLayout` 并注册到 `NativeLayouts`，无需改动通用导入流程；参考已内置的设备、人员、在制、工时定额四个适配器及 `NativeLayoutTest`；
+- **调整排产规则**：规则集中在 `schedule` 包的输入装配与排程器内（交期优先、三轴优先、设备/人员同时占用），排产器为纯函数式调用，可用 `SchedulerEdgeCasesTest` 方式补纯单测后替换策略；
+- **增加业务字段/表**：只追加 `db/migration/` 新版本 SQL，不修改历史迁移；DTO 与持久化实体分离，接口改动不波及数据库结构；
+- **新增页面**：`static/` 下直接增加原生 HTML/JS 页面即可，无需构建链；通用表格/分页/表单工具在 `static/common.js`；
+- **角色与权限**：`SecurityConfig` 粗粒度 + 方法级 `@PreAuthorize`，新增岗位权限模板走 `auth` 包，`RoleEndpointMatrixIntegrationTest` 会兜底校验权限矩阵；
+- **二次开发前**：先读 `docs/项目结构与角色说明.md`，改动后跑 `mvn test`（当前 157 个测试，涉及 MySQL 的集成测试必须跑真实库，不用 H2 代替）。
+
+## 11. 常见问题
+
+- **端口被占用**：修改 `APS_SERVER_PORT`，或找到并停止旧的测试应用；不要结束不认识的 Java 进程。
+- **连不上 MySQL**：检查服务是否启动、端口是否为 3306/3307、账号 Host 是否匹配以及 `APS_DB_URL` 是否一致。
 - **Flyway 校验失败**：不要随意删除 `flyway_schema_history` 或修改已执行迁移。先备份，再由开发人员核对迁移版本和校验和。
 - **手机打不开**：确认手机与电脑在同一内网、电脑未睡眠、绑定的是内网 IP、防火墙仅对专用网络和内网网段放行，以及 URL 端口正确。
-- **备份找不到 MySQL 工具**：把 `YIMU_MYSQL_BIN` 改为实际 `bin` 目录，或将 `mysql.exe`、`mysqldump.exe` 所在目录加入 PATH。
+- **备份找不到 MySQL 工具**：把 `APS_MYSQL_BIN` 改为实际 `bin` 目录，或将 `mysql.exe`、`mysqldump.exe` 所在目录加入 PATH。
 - **页面时间/日期不一致**：检查 Windows、MySQL 和 JVM 时区；不要把数据库 `DATETIME` 擅自改成 UTC 时间戳。
 - **修改密码后旧会话仍有效**：当前会话有正常退出和失效机制；如怀疑账号泄露，应由管理员停用账号并排查审计，必要时重启应用使所有会话失效。
 
-## 11. 文档索引
+## 12. 文档索引
 
+- `docs/项目结构与角色说明.md`：目录分层、三个角色的权限矩阵、页面职责，以及未来拆分独立管理端/PC/H5 应用的边界；
 - `docs/交付部署手册.md`：面向接收方运维人员的 Docker、离线交付、备份、升级和内网部署说明；
 - `docs/人工验收清单.md`：接收方现场必须执行的验收、记录和签字项；
+- `docs/比赛演示动线.md`：比赛/评审 10–15 分钟演示脚本（体验账号、五份原表直导、排产对比、报工闭环）；
 - 私人学习任务卡、diff 和练习证据仅保存在本机 `ops/local/learning/`，不随 GitHub 或交付包分发。
 
 代码分层为 `Controller → Service → Mapper/XML 或注解 SQL → MySQL`，接口 DTO 与数据库实体分离。数据库变更只通过 `src/main/resources/db/migration/` 中的版本化 SQL 追加。

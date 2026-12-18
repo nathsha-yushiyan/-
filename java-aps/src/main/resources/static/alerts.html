@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>预警中心 · 一木乐业机加排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/admin.css">
+    <style>
+        .alert-stats { display:grid; grid-template-columns:repeat(5, minmax(120px, 1fr)); gap:12px; padding:0 18px 14px; }
+        .alert-stat { border:1px solid var(--border,#d8dee4); border-radius:10px; padding:12px 14px; background:var(--soft,#f6f8fa); }
+        .alert-stat .label { font-size:12px; color:var(--muted,#667085); }
+        .alert-stat .value { font-size:22px; font-weight:700; margin-top:4px; }
+        .alert-stat.critical .value { color:#d92d20; }
+        .alert-stat.warning .value { color:#b54708; }
+        .alert-stat.info .value { color:#175cd3; }
+        .alert-filters { display:grid; grid-template-columns:repeat(6, minmax(120px, 1fr)); gap:12px; align-items:end; padding:0 18px 14px; }
+        .alert-filters .form-field { min-width:0; }
+        .alert-filters .filter-buttons { display:flex; gap:8px; align-items:center; }
+        .alert-title { font-weight:600; }
+        .alert-message { font-size:12px; color:var(--muted,#667085); margin-top:4px; line-height:1.5; }
+        .alert-meta { font-size:12px; color:var(--muted,#667085); margin-top:4px; }
+        .alert-time-label { font-size:12px; color:var(--muted,#667085); margin-top:4px; }
+        .alert-sources { display:flex; flex-wrap:wrap; gap:8px; padding:0 18px 16px; }
+        .source-chip { font-size:12px; padding:5px 10px; border-radius:999px; border:1px solid var(--border,#d8dee4); background:#fff; }
+        .source-chip.warn { border-color:#f5b546; background:#fff6e6; color:#93370d; }
+        .source-chip.off { border-color:#e4e7ec; background:#f2f4f7; color:#667085; }
+        .alert-actions { display:flex; gap:6px; flex-wrap:wrap; }
+        .truncate-note { padding:10px 18px; font-size:13px; color:#93370d; background:#fff6e6; border-top:1px solid #f5b546; }
+        @media (max-width: 1100px) {
+            .alert-stats { grid-template-columns:repeat(3, minmax(120px, 1fr)); }
+            .alert-filters { grid-template-columns:repeat(3, minmax(120px, 1fr)); }
+        }
+    </style>
+</head>
+<body data-page="alerts">
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand"><div class="brand-mark">AI</div><div><div class="brand-title">一木乐业机加排产</div><div class="brand-sub">YIMU APS</div></div></div>
+        <nav class="nav" id="desktopNav" aria-label="主导航"></nav>
+        <div class="side-foot"><div id="userBox"></div><div><span class="status-dot"></span>预警按当前数据实时聚合，确认仅代表个人已读</div></div>
+    </aside>
+    <main class="main">
+        <header class="topbar">
+            <div><h1 class="page-title">预警中心</h1>
+                <p class="page-sub" id="thresholdSub">聚合交期、齐套准备、产能瓶颈、设备异常、保养、外协、质量检验与审批待办。</p></div>
+            <div class="top-actions">
+                <button class="btn primary" id="refreshBtn" type="button">刷新</button>
+            </div>
+        </header>
+        <div class="content">
+            <div class="notice" id="ackNotice">确认仅作为个人已读标记，不会关闭或消除预警；来源问题解决后预警会自动消失。</div>
+            <section class="card">
+                <div class="card-head">
+                    <div><div class="card-title"><span class="bar"></span>预警汇总</div>
+                        <div class="card-sub" id="summaryText">正在读取预警…</div></div>
+                </div>
+                <div class="alert-stats">
+                    <div class="alert-stat"><div class="label">当前未关闭</div><div class="value" id="statTotal">-</div></div>
+                    <div class="alert-stat critical"><div class="label">严重</div><div class="value" id="statCritical">-</div></div>
+                    <div class="alert-stat warning"><div class="label">警告</div><div class="value" id="statWarning">-</div></div>
+                    <div class="alert-stat info"><div class="label">提示</div><div class="value" id="statInfo">-</div></div>
+                    <div class="alert-stat"><div class="label">已确认（本人）</div><div class="value" id="statAck">-</div></div>
+                </div>
+                <div class="alert-sources" id="sourceStatus"></div>
+            </section>
+            <section class="card">
+                <div class="card-head">
+                    <div><div class="card-title"><span class="bar"></span>预警列表</div>
+                        <div class="card-sub" id="listSub">按严重程度和时间排序</div></div>
+                </div>
+                <div class="alert-filters">
+                    <label class="form-field"><span>产线</span>
+                        <select class="select" id="lineFilter"><option value="">全部可见产线</option></select>
+                    </label>
+                    <label class="form-field"><span>分类</span>
+                        <select class="select" id="categoryFilter"><option value="">全部分类</option></select>
+                    </label>
+                    <label class="form-field"><span>级别</span>
+                        <select class="select" id="severityFilter">
+                            <option value="">全部级别</option>
+                            <option value="CRITICAL">严重</option>
+                            <option value="WARNING">警告</option>
+                            <option value="INFO">提示</option>
+                        </select>
+                    </label>
+                    <label class="form-field"><span>确认状态</span>
+                        <select class="select" id="statusFilter">
+                            <option value="open">全部未关闭</option>
+                            <option value="unacknowledged">未确认</option>
+                            <option value="acknowledged">已确认</option>
+                            <option value="all">全部</option>
+                        </select>
+                    </label>
+                    <label class="form-field"><span>关键词</span>
+                        <input class="input" id="keywordFilter" type="text" placeholder="订单号/设备/产线/内容">
+                    </label>
+                    <div class="filter-buttons">
+                        <button class="btn primary" id="searchBtn" type="button">查询</button>
+                        <button class="btn" id="resetBtn" type="button">重置</button>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead><tr><th>级别</th><th>预警内容</th><th>分类 / 来源</th><th>产线 / 设备</th><th>发生 / 要求时间</th><th>处理提示</th><th>确认状态</th><th>操作</th></tr></thead>
+                        <tbody id="alertRows"><tr><td colspan="8" class="empty">正在读取预警…</td></tr></tbody>
+                    </table>
+                </div>
+                <div id="truncateNote" class="truncate-note" hidden></div>
+            </section>
+            <p class="footer-note">预警由业务数据实时计算得出，不是手工录入的工单。确认记录按账号保存并保留审计痕迹，不改变原始业务数据，也不替代审批。</p>
+        </div>
+    </main>
+</div>
+<nav class="mobile-nav" aria-label="移动端导航"><div class="mobile-nav-in" id="mobileNavIn"></div></nav>
+<div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
+<script src="/common.js" defer></script>
+<script src="/alerts.js" defer></script>
+</body>
+</html>

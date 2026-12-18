@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>计划审批与签收 · 一木乐业机加排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/admin.css">
+</head>
+<body data-page="approvals">
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand"><div class="brand-mark">AI</div><div><div class="brand-title">一木乐业机加排产</div><div class="brand-sub">YIMU APS</div></div></div>
+        <nav class="nav" id="desktopNav" aria-label="主导航"></nav>
+        <div class="side-foot"><div id="userBox"></div><div><span class="status-dot"></span>提交、批准、产线签收与发布分别留痕</div></div>
+    </aside>
+    <main class="main">
+        <header class="topbar">
+            <div><h1 class="page-title">计划审批与签收</h1>
+                <p class="page-sub">审批通过不代表已发布；全部适用产线签收后，具有发布权的账号才能发布。驳回必须填写原因。</p></div>
+            <div class="top-actions">
+                <a class="btn" href="/gantt.html">返回甘特图</a>
+                <button class="btn primary" id="refreshBtn" type="button">刷新</button>
+            </div>
+        </header>
+        <div class="content">
+            <div class="notice" id="modeNotice" hidden></div>
+            <section class="card">
+                <div class="card-head">
+                    <div><div class="card-title"><span class="bar"></span>排产版本流程</div>
+                        <div class="card-sub" id="flowSummary">正在读取审批记录…</div></div>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead><tr><th>版本</th><th>流程状态</th><th>提交 / 批准</th><th>签收 / 发布</th><th>待签收产线</th><th>说明</th><th>操作</th></tr></thead>
+                        <tbody id="flowRows"><tr><td colspan="7" class="empty">正在读取…</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+            <p class="footer-note">个人 DENY 优先于岗位允许；审批人和签收人还必须覆盖对应产线的数据范围。是否允许自提自审、无专用岗位时是否允许发布权账号代办，由系统设置控制。</p>
+        </div>
+    </main>
+</div>
+<nav class="mobile-nav" aria-label="移动端导航"><div class="mobile-nav-in" id="mobileNavIn"></div></nav>
+<div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
+<script src="/common.js" defer></script>
+<script src="/approvals.js" defer></script>
+</body>
+</html>

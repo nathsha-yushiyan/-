@@ -11,10 +11,10 @@ services:
     image: mysql:8.0
     restart: unless-stopped
     environment:
-      MYSQL_DATABASE: ${YIMU_DB_NAME:-yimu_aps}
-      MYSQL_USER: ${YIMU_DB_USERNAME:-yimu_app}
-      MYSQL_PASSWORD: ${YIMU_DB_PASSWORD:?Set YIMU_DB_PASSWORD in .env}
-      MYSQL_ROOT_PASSWORD: ${YIMU_DB_ROOT_PASSWORD:?Set YIMU_DB_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${APS_DB_NAME:-yimu_aps}
+      MYSQL_USER: ${APS_DB_USERNAME:-yimu_app}
+      MYSQL_PASSWORD: ${APS_DB_PASSWORD:?Set APS_DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${APS_DB_ROOT_PASSWORD:?Set APS_DB_ROOT_PASSWORD in .env}
       TZ: Asia/Shanghai
     command:
       - --character-set-server=utf8mb4
@@ -34,7 +34,7 @@ services:
     logging: *default-logging
 
   app:
-    image: yimu-aps:${YIMU_APP_VERSION:-0.1.0}
+    image: yimu-aps:${APS_APP_VERSION:-0.1.0}
     build:
       context: .
       dockerfile: Dockerfile
@@ -43,17 +43,22 @@ services:
       mysql:
         condition: service_healthy
     environment:
-      YIMU_DB_URL: "jdbc:mysql://mysql:3306/${YIMU_DB_NAME:-yimu_aps}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false"
-      YIMU_DB_USERNAME: ${YIMU_DB_USERNAME:-yimu_app}
-      YIMU_DB_PASSWORD: ${YIMU_DB_PASSWORD:?Set YIMU_DB_PASSWORD in .env}
-      YIMU_SERVER_ADDRESS: 0.0.0.0
-      YIMU_SERVER_PORT: 8080
-      YIMU_SEED_DEMO: ${YIMU_SEED_DEMO:-true}
-      YIMU_PRODUCTION_NO_PREFIX: ${YIMU_PRODUCTION_NO_PREFIX:-YM-DEMO-}
-      JAVA_OPTS: ${YIMU_JAVA_OPTS:-}
+      APS_DB_URL: "jdbc:mysql://mysql:3306/${APS_DB_NAME:-yimu_aps}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false"
+      APS_DB_USERNAME: ${APS_DB_USERNAME:-yimu_app}
+      APS_DB_PASSWORD: ${APS_DB_PASSWORD:?Set APS_DB_PASSWORD in .env}
+      APS_SERVER_ADDRESS: 0.0.0.0
+      APS_SERVER_PORT: 8080
+      APS_SEED_DEMO: ${APS_SEED_DEMO:-true}
+      APS_SEED_DEMO_USERS: ${APS_SEED_DEMO_USERS:-false}
+      APS_SEED_TRIAL: ${APS_SEED_TRIAL:-false}
+      APS_CONFIRM_INSECURE_DEMO: ${APS_CONFIRM_INSECURE_DEMO:-false}
+      APS_TRIAL_PASSWORD: ${APS_TRIAL_PASSWORD:-}
+      APS_ADMIN_INITIAL_PASSWORD: ${APS_ADMIN_INITIAL_PASSWORD:-}
+      APS_PRODUCTION_NO_PREFIX: ${APS_PRODUCTION_NO_PREFIX:-APS-DEMO-}
+      JAVA_OPTS: ${APS_JAVA_OPTS:-}
       TZ: Asia/Shanghai
     ports:
-      - "${YIMU_DOCKER_BIND:-127.0.0.1}:${YIMU_DOCKER_APP_PORT:-8080}:8080"
+      - "${APS_DOCKER_BIND:-127.0.0.1}:${APS_DOCKER_APP_PORT:-8080}:8080"
     read_only: true
     tmpfs:
       - /tmp:size=128m,mode=1777
@@ -72,4 +77,4 @@ services:
 
 volumes:
   mysql_data:
-    name: yimu-aps-mysql-data
+    name: ${APS_MYSQL_VOLUME:-yimu-aps-mysql-data}

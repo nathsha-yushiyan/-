@@ -13,10 +13,10 @@ if (-not $OutputDirectory) {
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $OutputDirectory = (Resolve-Path -LiteralPath $OutputDirectory).Path
 
-$settings = Get-YimuDatabaseSettings
-$mysqlExe = Get-YimuMySqlTool -ToolName 'mysql.exe'
-$dumpExe = Get-YimuMySqlTool -ToolName 'mysqldump.exe'
-Set-YimuMySqlPassword -AllowEmptyPassword:$AllowEmptyPassword
+$settings = Get-MachiningDatabaseSettings
+$mysqlExe = Get-MachiningMySqlTool -ToolName 'mysql.exe'
+$dumpExe = Get-MachiningMySqlTool -ToolName 'mysqldump.exe'
+Set-MachiningMySqlPassword -AllowEmptyPassword:$AllowEmptyPassword
 
 if (-not $settings.Name -or $settings.Name -notmatch '^[A-Za-z0-9_]+$') {
     throw "Unsafe database name: '$($settings.Name)'"
@@ -28,7 +28,7 @@ if (Test-Path -LiteralPath $backupPath) {
     throw "Backup already exists: $backupPath"
 }
 
-$arguments = Get-YimuConnectionArguments -Settings $settings
+$arguments = Get-MachiningConnectionArguments -Settings $settings
 $arguments += @(
     '--single-transaction',
     '--quick',
@@ -58,8 +58,8 @@ if ($fileInfo.Length -eq 0) {
     throw 'mysqldump created an empty backup file.'
 }
 
-$countOutput = Invoke-YimuMySqlQuery -MySqlExe $mysqlExe -Settings $settings `
-    -Database $settings.Name -Sql (Get-YimuRowCountSql)
+$countOutput = Invoke-MachiningMySqlQuery -MySqlExe $mysqlExe -Settings $settings `
+    -Database $settings.Name -Sql (Get-MachiningRowCountSql)
 $counts = [ordered]@{}
 foreach ($line in $countOutput) {
     $parts = $line -split "`t", 2

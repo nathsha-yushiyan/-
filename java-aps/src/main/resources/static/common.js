@@ -1,16 +1,34 @@
 (() => {
     'use strict';
 
+    const MANAGEMENT_ROLES = ['ADMIN', 'PLANNER'];
+    const ALL_ROLES = ['ADMIN', 'PLANNER', 'OPERATOR'];
     const NAV_ITEMS = [
-        {page: 'dashboard', href: '/dashboard.html', icon: 'dashboard', label: '交付总览'},
-        {page: 'gantt', href: '/gantt.html', icon: 'gantt', label: '排产甘特图'},
-        {page: 'orders', href: '/index.html', icon: 'orders', label: '订单与交期'},
-        {page: 'routes', href: '/routes.html', icon: 'edit', label: '产线与工序预设'},
-        {page: 'resources', href: '/resources.html', icon: 'capacity', label: '产能与人员'},
-        {page: 'exceptions', href: '/exceptions.html', icon: 'scenario', label: '异常模拟与重排'},
-        {page: 'reports', href: '/reports.html', icon: 'report', label: '报工与追溯'}
+        {page: 'dashboard', href: '/dashboard.html', icon: 'dashboard', label: '交付总览', roles: MANAGEMENT_ROLES, permission: 'dashboard:view', group: '经营分析'},
+        {page: 'kpi', href: '/kpi.html', icon: 'compare', label: '经营 KPI', roles: MANAGEMENT_ROLES, permission: 'kpi:view', group: '经营分析'},
+        {page: 'board', href: '/board.html', icon: 'capacity', label: '车间电子看板', roles: MANAGEMENT_ROLES, permission: 'board:view', group: '经营分析'},
+        {page: 'alerts', href: '/alerts.html', icon: 'warning', label: '预警中心', roles: MANAGEMENT_ROLES, permission: 'alert:view', group: '经营分析'},
+        {page: 'orders', href: '/index.html', icon: 'orders', label: '订单与交期', roles: MANAGEMENT_ROLES, permission: 'order:view', group: '计划与准备'},
+        {page: 'gantt', href: '/gantt.html', icon: 'gantt', label: '排产甘特图', roles: MANAGEMENT_ROLES, permission: 'schedule:view', group: '计划与准备'},
+        {page: 'approvals', href: '/approvals.html', icon: 'check', label: '计划审批与签收', roles: MANAGEMENT_ROLES, anyPermissions: ['plan:submit', 'plan:approve', 'plan:sign'], group: '计划与准备'},
+        {page: 'workflow', href: '/workflow.html', icon: 'edit', label: '异常与变更审批', roles: MANAGEMENT_ROLES, anyPermissions: ['order:view', 'order:edit', 'exception:view', 'exception:edit', 'process:edit', 'urgent:decide', 'overtime:approve', 'worktime:approve', 'due:change'], group: '计划与准备'},
+        {page: 'exceptions', href: '/exceptions.html', icon: 'scenario', label: '异常模拟与重排', roles: MANAGEMENT_ROLES, permission: 'exception:view', group: '计划与准备'},
+        {page: 'readiness', href: '/readiness.html', icon: 'clock', label: '齐套与准备', roles: MANAGEMENT_ROLES, permission: 'readiness:view', group: '计划与准备'},
+        {page: 'reports', href: '/reports.html', icon: 'report', label: '工序报工', roles: ALL_ROLES, permission: 'report:view', group: '生产执行'},
+        {page: 'batches', href: '/batches.html', icon: 'orders', label: '生产批次', roles: MANAGEMENT_ROLES, permission: 'batch:view', group: '生产执行'},
+        {page: 'deliveries', href: '/deliveries.html', icon: 'download', label: '分批交付', roles: MANAGEMENT_ROLES, permission: 'delivery:view', group: '生产执行'},
+        {page: 'quality', href: '/quality.html', icon: 'check', label: '质量检验', roles: MANAGEMENT_ROLES, permission: 'quality:view', group: '生产执行'},
+        {page: 'outsourcing', href: '/outsourcing.html', icon: 'scenario', label: '外协与返工', roles: MANAGEMENT_ROLES, permission: 'outsourcing:view', group: '生产执行'},
+        {page: 'trace', href: '/trace.html', icon: 'search', label: '生产编号追溯', roles: ALL_ROLES, permission: 'trace:view', group: '生产执行'},
+        {page: 'routes', href: '/routes.html', icon: 'edit', label: '产线与工序预设', roles: MANAGEMENT_ROLES, permission: 'master:view', group: '主数据'},
+        {page: 'resources', href: '/resources.html', icon: 'capacity', label: '产能与人员', roles: MANAGEMENT_ROLES, permission: 'master:view', group: '主数据'},
+        {page: 'maintenance', href: '/maintenance.html', icon: 'clock', label: '设备保养', roles: MANAGEMENT_ROLES, permission: 'maintenance:view', group: '主数据'},
+        {page: 'imports', href: '/imports.html', icon: 'download', label: 'Excel 导入', roles: MANAGEMENT_ROLES, permission: 'import:manage', group: '系统管理'},
+        {page: 'settings', href: '/settings.html', icon: 'edit', label: '系统设置', roles: ['ADMIN'], permission: 'settings:manage', group: '系统管理'},
+        {page: 'users', href: '/users.html', icon: 'user', label: '账号与岗位权限', roles: ['ADMIN'], permission: 'user:manage', group: '系统管理'}
     ];
-    const MOBILE_PAGES = ['dashboard', 'gantt', 'orders', 'resources', 'reports'];
+    // 比赛已明确只验收 PC 端；保留旧移动导航容器，但不继续扩展手机页面。
+    const MOBILE_PAGES = [];
     const ICON_PATHS = {
         dashboard: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
         gantt: '<path d="M4 5h16M4 12h10M4 19h7"/><path d="M8 8h8M11 15h9"/>',
@@ -66,27 +84,97 @@
 
     function initShell() {
         initIcons();
+        renderNavigation(null);
+        loadCurrentUser();
+    }
+
+    function renderNavigation(user) {
         const page = document.body.dataset.page;
+        const visible = item => canAccessItem(user, item);
         const desktop = document.getElementById('desktopNav');
         if (desktop) {
-            desktop.innerHTML = NAV_ITEMS.map(item => {
-                const active = item.page === page;
-                return `<a class="nav-item${active ? ' active' : ''}" href="${item.href}"${active ? ' aria-current="page"' : ''}>
-                    ${icon(item.icon)}<span>${item.label}</span>
-                </a>`;
+            const allowed = NAV_ITEMS.filter(visible);
+            const groups = [...new Set(allowed.map(item => item.group || '功能'))];
+            desktop.innerHTML = groups.map(group => {
+                const links = allowed.filter(item => (item.group || '功能') === group).map(item => {
+                    const active = item.page === page;
+                    return `<a class="nav-item${active ? ' active' : ''}" href="${item.href}"${active ? ' aria-current="page"' : ''}>
+                        ${icon(item.icon)}<span>${item.label}</span>
+                    </a>`;
+                }).join('');
+                return `<section class="nav-group"><div class="nav-group-label">${esc(group)}</div>${links}</section>`;
             }).join('');
         }
         const mobile = document.getElementById('mobileNavIn');
         if (mobile) {
-            mobile.innerHTML = MOBILE_PAGES.map(name => {
-                const item = NAV_ITEMS.find(nav => nav.page === name);
-                const active = item.page === page;
-                return `<a class="mobile-tab${active ? ' active' : ''}" href="${item.href}"${active ? ' aria-current="page"' : ''}>
-                    ${icon(item.icon)}<span>${item.label.replace('与交期', '').replace('排产甘特图', '甘特').replace('报工与追溯', '报工')}</span>
-                </a>`;
-            }).join('');
+            mobile.innerHTML = MOBILE_PAGES.map(name => NAV_ITEMS.find(nav => nav.page === name))
+                .filter(visible).map(item => {
+                    const active = item.page === page;
+                    return `<a class="mobile-tab${active ? ' active' : ''}" href="${item.href}"${active ? ' aria-current="page"' : ''}>
+                        ${icon(item.icon)}<span>${item.label.replace('与交期', '').replace('排产甘特图', '甘特').replace('报工与追溯', '报工')}</span>
+                    </a>`;
+                }).join('');
         }
-        loadCurrentUser();
+    }
+
+    function applyRouteGuard(user) {
+        const page = document.body.dataset.page;
+        const current = NAV_ITEMS.find(item => item.page === page);
+        if (current && !canAccessItem(user, current)) {
+            const fallback = firstAccessibleHref(user);
+            if (fallback && fallback !== window.location.pathname) {
+                window.location.replace(fallback);
+            }
+        }
+    }
+
+    function homeForRole(roleOrUser) {
+        const user = typeof roleOrUser === 'object' ? roleOrUser : null;
+        const role = user ? user.role : roleOrUser;
+        if (user) return firstAccessibleHref(user) || '/reports.html';
+        return role === 'OPERATOR' ? '/reports.html' : '/dashboard.html';
+    }
+
+    function canAccessHref(href, roleOrUser) {
+        if (!href || !roleOrUser) return false;
+        let pathname;
+        try {
+            pathname = new URL(href, window.location.origin).pathname;
+        } catch (error) {
+            return false;
+        }
+        const item = NAV_ITEMS.find(nav => nav.href === pathname
+            || (pathname === '/' && nav.page === 'dashboard'));
+        if (!item) return false;
+        if (typeof roleOrUser === 'object') return canAccessItem(roleOrUser, item);
+        return item.roles.includes(roleOrUser);
+    }
+
+    function canAccessItem(user, item) {
+        if (!user) return false;
+        if (Array.isArray(user.permissions)) {
+            if (item.anyPermissions) {
+                return item.anyPermissions.some(code => user.permissions.includes(code));
+            }
+            if (item.permission) return user.permissions.includes(item.permission);
+        }
+        return item.roles.includes(user.role);
+    }
+
+    function firstAccessibleHref(user) {
+        const preferred = user.role === 'OPERATOR'
+            ? ['reports', 'board', 'trace'] : ['dashboard', 'orders', 'reports'];
+        const ordered = [...preferred, ...NAV_ITEMS.map(item => item.page)];
+        for (const page of ordered) {
+            const item = NAV_ITEMS.find(nav => nav.page === page);
+            if (item && canAccessItem(user, item)) return item.href;
+        }
+        return null;
+    }
+
+    function hasPermission(code) {
+        return Boolean(currentUser && Array.isArray(currentUser.permissions)
+            && currentUser.permissions.includes(code));
     }
 
     async function loadCurrentUser() {
@@ -110,7 +198,9 @@
             }
             ensureAccountButton(user);
             document.body.dataset.role = user.role;
-            applyPermissions(document, user.role);
+            renderNavigation(user);
+            applyPermissions(document, user.role, user);
+            applyRouteGuard(user);
             if (!permissionObserver) {
                 permissionObserver = new MutationObserver(records => {
                     records.forEach(record => record.addedNodes.forEach(node => {
@@ -214,14 +304,27 @@
         return {ADMIN: '管理员', PLANNER: '计划员', OPERATOR: '操作员'}[role] || role || '';
     }
 
-    function applyPermissions(root = document, knownRole = currentUser?.role) {
+    function applyPermissions(root = document, knownRole = currentUser?.role,
+                              knownUser = currentUser) {
         if (!knownRole) return;
+        const selector = '[data-roles],[data-permission],[data-any-permission]';
         const nodes = [];
-        if (root.nodeType === Node.ELEMENT_NODE && root.matches('[data-roles]')) nodes.push(root);
-        if (root.querySelectorAll) nodes.push(...root.querySelectorAll('[data-roles]'));
+        if (root.nodeType === Node.ELEMENT_NODE && root.matches(selector)) nodes.push(root);
+        if (root.querySelectorAll) nodes.push(...root.querySelectorAll(selector));
         nodes.forEach(node => {
-            const roles = node.dataset.roles.split(',').map(value => value.trim());
-            node.hidden = !roles.includes(knownRole);
+            let allowed = true;
+            if (node.dataset.roles) {
+                const roles = node.dataset.roles.split(',').map(value => value.trim());
+                allowed = roles.includes(knownRole);
+            }
+            if (allowed && node.dataset.permission && Array.isArray(knownUser?.permissions)) {
+                allowed = knownUser.permissions.includes(node.dataset.permission);
+            }
+            if (allowed && node.dataset.anyPermission && Array.isArray(knownUser?.permissions)) {
+                const codes = node.dataset.anyPermission.split(',').map(value => value.trim());
+                allowed = codes.some(code => knownUser.permissions.includes(code));
+            }
+            node.hidden = !allowed;
         });
     }
 
@@ -277,6 +380,10 @@
                     && !window.location.pathname.endsWith('/login.html')) {
                 const next = encodeURIComponent(window.location.pathname + window.location.search);
                 window.location.assign(`/login.html?next=${next}`);
+            }
+            if (data?.code === 'PASSWORD_CHANGE_REQUIRED'
+                    && !window.location.pathname.endsWith('/login.html')) {
+                window.location.assign('/login.html');
             }
             const error = new Error(data?.message || `请求失败（HTTP ${response.status}）`);
             error.status = response.status;
@@ -487,6 +594,115 @@
             <div>${esc(message)}</div>${action ? `<div class="empty-action">${action}</div>` : ''}</div>`;
     }
 
+    /**
+     * 渲染“上一页 / 下一页”分页条（配合后端 PageResponse：{items,total,page,size,pages}）。
+     * onPage(targetPage) 由调用方实现，通常是重新请求并渲染表格。
+     */
+    function renderPager(container, pageData, onPage) {
+        if (!container) return;
+        if (!pageData || pageData.pages <= 1) {
+            container.innerHTML = '';
+            return;
+        }
+        const {page, pages, total} = pageData;
+        container.innerHTML = `
+            <button class="btn small" type="button" data-pager="prev" ${page <= 1 ? 'disabled' : ''}>上一页</button>
+            <span class="pager-info">第 ${page} / ${pages} 页，共 ${total} 条</span>
+            <button class="btn small" type="button" data-pager="next" ${page >= pages ? 'disabled' : ''}>下一页</button>`;
+        container.querySelector('[data-pager="prev"]')?.addEventListener('click', () => {
+            if (page > 1) onPage(page - 1);
+        });
+        container.querySelector('[data-pager="next"]')?.addEventListener('click', () => {
+            if (page < pages) onPage(page + 1);
+        });
+    }
+
+    /**
+     * 弹窗 JSON 表单的统一提交绑定，替代各页面重复的 submit → clearFormErrors →
+     * setBusy → api(JSON) → showFormError/closeModal 样板。
+     *
+     * options:
+     *  - url / method：提交地址与方法（默认 POST；可以传函数 (form) => 动态值）
+     *  - payload(form)：自定义请求体（默认按 FormData 收集首值；checkbox 用 :checked 标记）
+     *  - savedText：成功提示（默认“已保存”，传空串则不提示）
+     *  - closeOnSaved：成功后是否关闭弹窗（默认 true）
+     *  - onSaved(result, form)：成功回调（默认关闭弹窗 + toast）
+     *  - onError(error, form)：失败回调；返回 true 表示已自行处理，不再显示通用错误
+     * 返回解绑函数。
+     */
+    function bindJsonForm(form, options = {}) {
+        if (!form) return () => {};
+        const handler = async event => {
+            event.preventDefault();
+            clearFormErrors(form);
+            const container = form.closest('.modal-body') || form;
+            const submit = form.querySelector('[type="submit"]')
+                || container.parentElement?.querySelector('.modal-foot [type="submit"]');
+            setBusy(submit, true, options.busyText || '保存中…');
+            try {
+                const payload = typeof options.payload === 'function'
+                    ? options.payload(form)
+                    : collectFormPayload(form);
+                const url = typeof options.url === 'function' ? options.url(form) : options.url;
+                const method = typeof options.method === 'function'
+                    ? options.method(form) : (options.method || 'POST');
+                const result = await api(url, {method, body: JSON.stringify(payload)});
+                const handled = options.onSaved?.(result, form);
+                if (handled === false) return;
+                if (options.closeOnSaved !== false) closeModal();
+                if (options.savedText !== '') toast(options.savedText || '已保存', 'success');
+            } catch (error) {
+                const handled = options.onError?.(error, form);
+                if (handled !== true) showFormError(container, error);
+            } finally {
+                setBusy(submit, false);
+            }
+        };
+        form.addEventListener('submit', handler);
+        return () => form.removeEventListener('submit', handler);
+    }
+
+    /** 默认表单收集：同名字段取首个值；未勾选的 checkbox 不提交；多选按逗号拼接。 */
+    function collectFormPayload(form) {
+        const data = new FormData(form);
+        const payload = {};
+        for (const [name, value] of data.entries()) {
+            if (name in payload) {
+                payload[name] = [].concat(payload[name], value).join(',');
+            } else {
+                payload[name] = value;
+            }
+        }
+        return payload;
+    }
+
+    /**
+     * 极简表格渲染：列定义 → 表格 HTML，自动转义文本、统一空态。
+     * columns: [{title, field, render?(row), className?, titleClassName?}]
+     * render 返回 HTML（需自行用 Aps.esc 转义）；不写 render 时取 row[field] 并转义。
+     */
+    function tableHtml({columns, rows, emptyText = '暂无数据', tableClass = 'table'} = {}) {
+        const head = columns.map(column =>
+            `<th${column.titleClassName ? ` class="${column.titleClassName}"` : ''}>${esc(column.title ?? '')}</th>`
+        ).join('');
+        const body = rows && rows.length
+            ? rows.map(row => `<tr${row._rowClass ? ` class="${esc(row._rowClass)}"` : ''}>${
+                columns.map(column => {
+                    const content = column.render
+                        ? column.render(row)
+                        : esc(row[column.field] ?? '');
+                    return `<td${column.className ? ` class="${column.className}"` : ''}>${content}</td>`;
+                }).join('')
+            }</tr>`).join('')
+            : `<tr><td colspan="${columns.length}">${emptyState(emptyText)}</td></tr>`;
+        return `<table class="${esc(tableClass)}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+    }
+
+    function renderTable(container, options) {
+        if (!container) return;
+        container.innerHTML = tableHtml(options);
+    }
+
     function init() {
         initShell();
     }
@@ -502,7 +718,9 @@
         clearFormErrors, setBusy, fmtDateTime, fmtDate, fmtTime, fmtNumber,
         fmtPercent, fmtHours, toDateTimeInput, dateTimeOffset, downloadCsv,
         pill, runStatusPill, riskPill, emptyState, roleLabel, applyPermissions,
+        homeForRole, canAccessHref, hasPermission, canAccessItem,
         getUser: () => currentUser, whenUserReady: () => userReady,
-        openAccountDialog, openPasswordDialog
+        openAccountDialog, openPasswordDialog, renderPager,
+        bindJsonForm, collectFormPayload, tableHtml, renderTable
     };
 })();

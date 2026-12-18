@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>账号与岗位权限 · 一木乐业机加排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/admin.css">
+</head>
+<body data-page="users">
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand"><div class="brand-mark">AI</div><div><div class="brand-title">一木乐业机加排产</div><div class="brand-sub">YIMU APS</div></div></div>
+        <nav class="nav" id="desktopNav" aria-label="主导航"></nav>
+        <div class="side-foot"><div id="userBox"></div><div><span class="status-dot"></span>基础角色 + 岗位包 + 个人覆盖；DENY 最终优先</div></div>
+    </aside>
+    <main class="main">
+        <header class="topbar">
+            <div><h1 class="page-title">账号、岗位与数据范围</h1><p class="page-sub">ADMIN / PLANNER / OPERATOR 是基础角色；生产副总、主管、质检等通过岗位包继承权限，可按账号个性化。</p></div>
+            <div class="top-actions"><button class="btn" id="refreshBtn" type="button">刷新</button><button class="btn" id="createFromTemplateBtn" type="button">按岗位模板建号</button><button class="btn primary" id="createUserBtn" type="button">新建账号</button></div>
+        </header>
+        <div class="content">
+            <section class="admin-stats" id="userStats"></section>
+            <section class="card admin-table-card">
+                <div class="card-head"><div><div class="card-title"><span class="bar"></span>登录账号</div><div class="card-sub">个人 ALLOW 可补充权限，个人 DENY 会覆盖角色和岗位包；权限变更在后续请求生效。</div></div></div>
+                <div class="table-wrap"><table class="data-table user-table">
+                    <thead><tr><th>账号</th><th>基础角色</th><th>绑定人员</th><th>数据范围 / 产线</th><th>岗位包</th><th>有效权限</th><th>状态</th><th>操作</th></tr></thead>
+                    <tbody id="userRows"><tr><td colspan="8" class="empty">正在读取账号…</td></tr></tbody>
+                </table></div>
+            </section>
+            <section class="card position-section">
+                <div class="card-head"><div><div class="card-title"><span class="bar"></span>岗位权限包</div><div class="card-sub">内置岗位可以调整；新建岗位可复制现有权限后修改。最终审批、质量处置等独立权限不默认授予无关岗位。</div></div>
+                    <button class="btn small" id="createPositionBtn" type="button">新建岗位</button></div>
+                <div class="position-grid" id="positionGrid">正在读取岗位…</div>
+            </section>
+        </div>
+    </main>
+</div>
+<nav class="mobile-nav" aria-label="移动端导航"><div class="mobile-nav-in" id="mobileNavIn"></div></nav>
+<script src="/common.js" defer></script>
+<script src="/users.js" defer></script>
+</body>
+</html>

@@ -264,10 +264,26 @@
 
     async function openDetail(id) {
         try {
-            const order = await api(`/api/orders/${id}`);
+            const [order, resources] = await Promise.all([
+                api(`/api/orders/${id}`),
+                Aps.hasPermission('schedule:edit') ? api('/api/master/resources') : Promise.resolve(null)
+            ]);
+            const equipment = resources?.equipment || [];
             const status = statusMeta(order.status);
             const progress = progressInfo(order);
-            const operations = order.operations.map(op => `
+            const operations = order.operations.map(op => {
+                const started = op.locked || op.completedQty > 0 || op.scrapQty > 0;
+                const designationEditor = Aps.hasPermission('schedule:edit') && !started ? `
+                    <div class="route-designated-edit">
+                        <label class="field-hint" for="designated-${op.seqNo}">临时指定机台（排产硬约束，仅影响本单）</label>
+                        <select class="select" id="designated-${op.seqNo}" data-designated-select data-seq="${op.seqNo}">
+                            <option value="">不指定</option>
+                            ${equipment.map(eq => `<option value="${esc(eq.code)}"${eq.code === op.designatedEquipmentCode ? ' selected' : ''}>${esc(eq.code)} · ${esc(eq.name || '')}</option>`).join('')}
+                        </select>
+                        <button class="btn small" type="button" data-designated-save data-seq="${op.seqNo}">保存</button>
+                    </div>` : `
+                    <div class="route-meta">指定机台：${op.designatedEquipmentCode ? `<b>${esc(op.designatedEquipmentCode)}</b>` : '不指定'}${started ? '（已开工，不可修改）' : ''}</div>`;
+                return `
                 <div class="route-step">
                     <div class="route-index">${op.seqNo}</div>
                     <div>
@@ -276,9 +292,11 @@
                         </div>
                         <div class="route-meta">${esc(GROUP_LABELS[op.operationGroup] || op.operationGroup)} · 准备 ${formatMinutes(op.setupMinutes)} 分钟 · 单件 ${formatMinutes(op.unitMinutes)} 分钟</div>
                         <div class="route-meta">报工进度 ${formatNumber(op.completedQty)} / ${formatNumber(op.plannedQty)} 件${op.scrapQty ? ` · 不合格 ${op.scrapQty} 件` : ''}</div>
+                        ${designationEditor}
                     </div>
                     <div class="route-time">${op.completedQty >= op.plannedQty ? '已完成' : `${Math.round(op.completedQty / op.plannedQty * 100)}%`}</div>
-                </div>`).join('');
+                </div>`;
+            }).join('');
 
             openModal(`
                 <div class="modal-head">
@@ -314,6 +332,30 @@
                     <button class="btn primary" id="editFromDetailBtn" data-roles="ADMIN,PLANNER">修改交期 / 数量</button>
                 </div>`);
             document.getElementById('editFromDetailBtn').addEventListener('click', () => openEditForm(order));
+            el.modalContent.querySelectorAll('[data-designated-save]').forEach(button => {
+                button.addEventListener('click', async () => {
+                    const seqNo = Number(button.dataset.seq);
+                    const select = el.modalContent.querySelector(`[data-designated-select][data-seq="${seqNo}"]`);
+                    const equipmentCode = select.value;
+                    button.disabled = true;
+                    const original = button.textContent;
+                    button.textContent = '保存中…';
+                    try {
+                        await api(`/api/orders/${id}/operations/${seqNo}/designated-equipment`, {
+                            method: 'PUT',
+                            body: JSON.stringify({equipmentCode})
+                        });
+                        toast(equipmentCode
+                            ? `已临时指定机台 ${equipmentCode}；重新试排后按硬约束锁定`
+                            : '已取消该工序的指定机台', 'success');
+                        await openDetail(id);
+                    } catch (error) {
+                        toast(error.message, 'warn');
+                        button.disabled = false;
+                        button.textContent = original;
+                    }
+                });
+            });
         } catch (error) {
             toast(error.message, 'warn');
         }

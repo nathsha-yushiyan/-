@@ -1,11 +1,11 @@
 $ErrorActionPreference = 'Stop'
 
-function Get-YimuDatabaseSettings {
-    $dbHost = $env:YIMU_DB_HOST
-    $dbPort = $env:YIMU_DB_PORT
-    $dbName = $env:YIMU_DB_NAME
+function Get-MachiningDatabaseSettings {
+    $dbHost = $env:APS_DB_HOST
+    $dbPort = $env:APS_DB_PORT
+    $dbName = $env:APS_DB_NAME
 
-    if ($env:YIMU_DB_URL -match '^jdbc:mysql://(?<host>[^:/?]+)(?::(?<port>\d+))?/(?<name>[^?]+)') {
+    if ($env:APS_DB_URL -match '^jdbc:mysql://(?<host>[^:/?]+)(?::(?<port>\d+))?/(?<name>[^?]+)') {
         if (-not $dbHost) { $dbHost = $Matches.host }
         if (-not $dbPort) { $dbPort = $Matches.port }
         if (-not $dbName) { $dbName = $Matches.name }
@@ -14,7 +14,7 @@ function Get-YimuDatabaseSettings {
     if (-not $dbHost) { $dbHost = '127.0.0.1' }
     if (-not $dbPort) { $dbPort = '3306' }
     if (-not $dbName) { $dbName = 'yimu_aps' }
-    $dbUser = $env:YIMU_DB_USERNAME
+    $dbUser = $env:APS_DB_USERNAME
     if (-not $dbUser) { $dbUser = 'root' }
 
     return [pscustomobject]@{
@@ -25,16 +25,16 @@ function Get-YimuDatabaseSettings {
     }
 }
 
-function Get-YimuMySqlTool {
+function Get-MachiningMySqlTool {
     param([Parameter(Mandatory = $true)][string]$ToolName)
 
-    if ($env:YIMU_MYSQL_BIN) {
-        $candidate = Join-Path $env:YIMU_MYSQL_BIN $ToolName
+    if ($env:APS_MYSQL_BIN) {
+        $candidate = Join-Path $env:APS_MYSQL_BIN $ToolName
         if (Test-Path -LiteralPath $candidate -PathType Leaf) {
             return (Resolve-Path -LiteralPath $candidate).Path
         }
-        if (Test-Path -LiteralPath $env:YIMU_MYSQL_BIN -PathType Leaf) {
-            return (Resolve-Path -LiteralPath $env:YIMU_MYSQL_BIN).Path
+        if (Test-Path -LiteralPath $env:APS_MYSQL_BIN -PathType Leaf) {
+            return (Resolve-Path -LiteralPath $env:APS_MYSQL_BIN).Path
         }
     }
 
@@ -53,10 +53,10 @@ function Get-YimuMySqlTool {
         }
     }
 
-    throw "$ToolName was not found. Set YIMU_MYSQL_BIN to the MySQL bin directory."
+    throw "$ToolName was not found. Set APS_MYSQL_BIN to the MySQL bin directory."
 }
 
-function Get-YimuConnectionArguments {
+function Get-MachiningConnectionArguments {
     param([Parameter(Mandatory = $true)]$Settings)
     return @(
         "--host=$($Settings.Host)",
@@ -66,7 +66,7 @@ function Get-YimuConnectionArguments {
     )
 }
 
-function Invoke-YimuMySqlQuery {
+function Invoke-MachiningMySqlQuery {
     param(
         [Parameter(Mandatory = $true)][string]$MySqlExe,
         [Parameter(Mandatory = $true)]$Settings,
@@ -74,7 +74,7 @@ function Invoke-YimuMySqlQuery {
         [Parameter(Mandatory = $true)][string]$Sql
     )
 
-    $arguments = Get-YimuConnectionArguments -Settings $Settings
+    $arguments = Get-MachiningConnectionArguments -Settings $Settings
     $arguments += @('--batch', '--skip-column-names', "--execute=$Sql")
     if ($Database) { $arguments += "--database=$Database" }
 
@@ -85,7 +85,7 @@ function Invoke-YimuMySqlQuery {
     return @($output | ForEach-Object { [string]$_ })
 }
 
-function Invoke-YimuMySqlFile {
+function Invoke-MachiningMySqlFile {
     param(
         [Parameter(Mandatory = $true)][string]$MySqlExe,
         [Parameter(Mandatory = $true)]$Settings,
@@ -93,7 +93,7 @@ function Invoke-YimuMySqlFile {
         [Parameter(Mandatory = $true)][string]$BackupFile
     )
 
-    $arguments = Get-YimuConnectionArguments -Settings $Settings
+    $arguments = Get-MachiningConnectionArguments -Settings $Settings
     $arguments += @('--batch', '--database=' + $Database)
     $argumentLine = ($arguments | ForEach-Object {
         if ($_ -match '\s') { '"' + $_ + '"' } else { $_ }
@@ -138,7 +138,7 @@ function Invoke-YimuMySqlFile {
     }
 }
 
-function Get-YimuRowCountSql {
+function Get-MachiningRowCountSql {
     return @"
 SELECT 'sales_order', COUNT(*) FROM sales_order
 UNION ALL SELECT 'order_operation', COUNT(*) FROM order_operation
@@ -150,17 +150,17 @@ UNION ALL SELECT 'audit_log', COUNT(*) FROM audit_log;
 "@
 }
 
-function Set-YimuMySqlPassword {
+function Set-MachiningMySqlPassword {
     param([switch]$AllowEmptyPassword)
 
-    if (-not $env:YIMU_DB_PASSWORD -and -not $AllowEmptyPassword) {
+    if (-not $env:APS_DB_PASSWORD -and -not $AllowEmptyPassword) {
         $secure = Read-Host 'MySQL password (input hidden)' -AsSecureString
         $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
         try {
-            $env:YIMU_DB_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+            $env:APS_DB_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
         } finally {
             [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
         }
     }
-    $env:MYSQL_PWD = $env:YIMU_DB_PASSWORD
+    $env:MYSQL_PWD = $env:APS_DB_PASSWORD
 }

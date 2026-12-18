@@ -1,30 +1,62 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.yimu.aps.schedule.ScheduleMapper">
+<mapper namespace="com.machining.aps.schedule.ScheduleMapper">
 
-    <select id="selectSchedulableOrders" resultType="com.yimu.aps.order.OrderPersistence$SalesOrder">
-        SELECT id, customer_order_no, production_no, product_name, qty,
-               due_at, planned_due_at, order_date, ready_at, size_code,
-               route_code, line_code, material_ready, program_ready, status, version
-        FROM sales_order
-        WHERE status IN ('OPEN', 'IN_PROGRESS')
-        ORDER BY due_at, order_date, id
+    <select id="selectSchedulableOrders"
+            resultType="com.machining.aps.schedule.SchedulePersistence$ScheduleOrderRow">
+        SELECT o.id, o.production_no AS productionNo, o.product_name AS productName, o.qty,
+               o.due_at AS dueAt, COALESCE(o.internal_due_at, o.due_at) AS internalDueAt,
+               o.order_date AS orderDate, o.ready_at AS readyAt, o.size_code AS sizeCode,
+               o.route_code AS routeCode, o.line_code AS lineCode,
+               o.material_ready AS materialReady, o.program_ready AS programReady,
+               o.customer_level AS customerLevel, o.order_type AS orderType,
+               o.urgent_level AS urgentLevel
+        FROM sales_order o
+        WHERE o.status IN ('OPEN', 'IN_PROGRESS')
+        ORDER BY o.due_at, o.order_date, o.id
     </select>
 
     <select id="selectSchedulableOperations"
-            resultType="com.yimu.aps.order.OrderPersistence$OrderOperation">
-        SELECT oo.id, oo.order_id, oo.seq_no, oo.operation_name, oo.operation_group,
-               oo.setup_minutes, oo.unit_minutes, oo.planned_qty, oo.completed_qty,
-               oo.scrap_qty, oo.status, oo.locked, oo.actual_start_at, oo.actual_end_at,
-               oo.actual_equipment_code, oo.actual_person_code, oo.version
-        FROM order_operation oo
+            resultType="com.machining.aps.schedule.SchedulePersistence$SchedulableOperationRow">
+        SELECT oo.id, oo.order_id AS orderId, l.id AS lotId, l.lot_no AS lotNo,
+               oo.seq_no AS seqNo, oo.operation_name AS operationName,
+               oo.operation_group AS operationGroup, oo.setup_minutes AS setupMinutes,
+               oo.unit_minutes AS unitMinutes, lo.planned_qty AS plannedQty,
+               lo.completed_qty AS completedQty, lo.rework_qty AS reworkQty, lo.status,
+               (lo.locked = 1 OR oo.locked = 1) AS locked,
+               lo.actual_start_at AS actualStartAt, lo.actual_equipment_code AS actualEquipmentCode,
+               lo.actual_person_code AS actualPersonCode,
+               oo.designated_equipment_code AS designatedEquipmentCode,
+               oo.min_precision_level AS minPrecisionLevel,
+               oo.preparation_family AS preparationFamily, oo.tool_group AS toolGroup,
+               oo.fixture_group AS fixtureGroup, oo.execution_mode AS executionMode,
+               oo.first_article_required AS firstArticleRequired,
+               oo.inspection_required AS inspectionRequired,
+               oo.wait_minutes AS waitMinutes, oo.outsourcing_lead_days AS outsourcingLeadDays
+        FROM lot_operation lo
+        JOIN production_lot l ON l.id = lo.lot_id
+        JOIN order_operation oo ON oo.id = lo.order_operation_id
         JOIN sales_order o ON o.id = oo.order_id
         WHERE o.status IN ('OPEN', 'IN_PROGRESS')
-        ORDER BY oo.order_id, oo.seq_no, oo.id
+        ORDER BY oo.order_id, l.id, oo.seq_no, oo.id
+    </select>
+
+    <select id="selectEquipmentConstraints"
+            resultType="com.machining.aps.schedule.SchedulePersistence$EquipmentConstraintRow">
+        SELECT code, precision_level AS precisionLevel, parallel_capacity AS parallelCapacity
+        FROM equipment
+    </select>
+
+    <select id="selectEquipmentEfficiencies"
+            resultType="com.machining.aps.schedule.SchedulePersistence$EfficiencyRow">
+        SELECT equipment_code AS equipmentCode, operation_group AS operationGroup,
+               efficiency, batch_capacity AS batchCapacity
+        FROM equipment_group_efficiency
+        WHERE active = 1
     </select>
 
     <select id="selectActiveShifts"
-            resultType="com.yimu.aps.schedule.SchedulePersistence$ShiftRow">
+            resultType="com.machining.aps.schedule.SchedulePersistence$ShiftRow">
         SELECT weekday, start_minute, end_minute
         FROM weekly_shift
         WHERE active = 1
@@ -32,29 +64,37 @@
     </select>
 
     <select id="selectCalendarExceptions"
-            resultType="com.yimu.aps.schedule.SchedulePersistence$CalendarExceptionRow">
+            resultType="com.machining.aps.schedule.SchedulePersistence$CalendarExceptionRow">
         SELECT exception_date, working, start_minute, end_minute, note
         FROM calendar_exception
         WHERE exception_date BETWEEN #{fromDate} AND #{toDate}
     </select>
 
     <select id="selectActiveSubstitutions"
-            resultType="com.yimu.aps.schedule.SchedulePersistence$SubstitutionRow">
+            resultType="com.machining.aps.schedule.SchedulePersistence$SubstitutionRow">
         SELECT from_group, to_group, priority
         FROM substitution_rule
         WHERE active = 1
         ORDER BY from_group, priority, to_group
     </select>
 
+    <select id="selectActiveChangeoverRules"
+            resultType="com.machining.aps.schedule.SchedulePersistence$ChangeoverRuleRow">
+        SELECT from_family, to_family, changeover_minutes
+        FROM changeover_rule
+        WHERE active = 1
+        ORDER BY from_family, to_family
+    </select>
+
     <select id="selectDowntime"
-            resultType="com.yimu.aps.schedule.SchedulePersistence$DowntimeRow">
+            resultType="com.machining.aps.schedule.SchedulePersistence$DowntimeRow">
         SELECT id, equipment_code, start_at, end_at, reason, kind, cancelled, created_at
         FROM equipment_downtime
         ORDER BY start_at DESC, id DESC
     </select>
 
     <select id="selectActiveDowntime"
-            resultType="com.yimu.aps.schedule.SchedulePersistence$DowntimeRow">
+            resultType="com.machining.aps.schedule.SchedulePersistence$DowntimeRow">
         SELECT id, equipment_code, start_at, end_at, reason, kind, cancelled, created_at
         FROM equipment_downtime
         WHERE cancelled = 0
@@ -64,7 +104,7 @@
     </select>
 
     <select id="selectDowntimeById"
-            resultType="com.yimu.aps.schedule.SchedulePersistence$DowntimeRow">
+            resultType="com.machining.aps.schedule.SchedulePersistence$DowntimeRow">
         SELECT id, equipment_code, start_at, end_at, reason, kind, cancelled, created_at
         FROM equipment_downtime
         WHERE id = #{id}
@@ -92,14 +132,14 @@
     </update>
 
     <select id="selectLeave"
-            resultType="com.yimu.aps.schedule.SchedulePersistence$LeaveRow">
+            resultType="com.machining.aps.schedule.SchedulePersistence$LeaveRow">
         SELECT id, person_code, start_at, end_at, reason, cancelled, created_at
         FROM person_leave
         ORDER BY start_at DESC, id DESC
     </select>
 
     <select id="selectActiveLeave"
-            resultType="com.yimu.aps.schedule.SchedulePersistence$LeaveRow">
+            resultType="com.machining.aps.schedule.SchedulePersistence$LeaveRow">
         SELECT id, person_code, start_at, end_at, reason, cancelled, created_at
         FROM person_leave
         WHERE cancelled = 0
@@ -109,7 +149,7 @@
     </select>
 
     <select id="selectLeaveById"
-            resultType="com.yimu.aps.schedule.SchedulePersistence$LeaveRow">
+            resultType="com.machining.aps.schedule.SchedulePersistence$LeaveRow">
         SELECT id, person_code, start_at, end_at, reason, cancelled, created_at
         FROM person_leave
         WHERE id = #{id}
@@ -136,6 +176,17 @@
           AND cancelled = 0
     </update>
 
+    <select id="selectActiveResourceWindows"
+            resultType="com.machining.aps.schedule.SchedulePersistence$ResourceWindowRow">
+        SELECT id, window_type, resource_type, resource_code, start_at, end_at,
+               request_id, note
+        FROM resource_calendar_window
+        WHERE active = 1
+          AND start_at &lt; #{to}
+          AND end_at &gt; #{from}
+        ORDER BY start_at, id
+    </select>
+
     <insert id="insertRun">
         INSERT INTO schedule_run (
             parent_run_id, trigger_type, status, baseline, parameters_json,
@@ -153,19 +204,22 @@
 
     <insert id="insertTask">
         INSERT INTO schedule_task (
-            run_id, order_id, order_operation_id, op_index, equipment_code, person_code,
+            run_id, order_id, order_operation_id, lot_id, split_no, allocated_qty,
+            route_code, op_index, equipment_code, person_code,
             start_at, end_at, standard_minutes, scheduled_minutes, order_qty,
-            preferred, alternative, unassigned, locked
+            preferred, alternative, unassigned, locked, frozen
         ) VALUES (
-            #{task.runId}, #{task.orderId}, #{task.orderOperationId}, #{task.opIndex},
+            #{task.runId}, #{task.orderId}, #{task.orderOperationId}, #{task.lotId},
+            #{task.splitNo}, #{task.allocatedQty}, #{task.routeCode}, #{task.opIndex},
             #{task.equipmentCode}, #{task.personCode}, #{task.startAt}, #{task.endAt},
             #{task.standardMinutes}, #{task.scheduledMinutes}, #{task.orderQty},
-            #{task.preferred}, #{task.alternative}, #{task.unassigned}, #{task.locked}
+            #{task.preferred}, #{task.alternative}, #{task.unassigned}, #{task.locked},
+            #{task.frozen}
         )
     </insert>
 
     <select id="selectRunById"
-            resultType="com.yimu.aps.schedule.SchedulePersistence$ScheduleRunRow">
+            resultType="com.machining.aps.schedule.SchedulePersistence$ScheduleRunRow">
         SELECT id, parent_run_id, trigger_type, status, baseline, parameters_json,
                metrics_json, order_results_json, note, created_by, created_at, published_at
         FROM schedule_run
@@ -173,7 +227,7 @@
     </select>
 
     <select id="selectLatestRun"
-            resultType="com.yimu.aps.schedule.SchedulePersistence$ScheduleRunRow">
+            resultType="com.machining.aps.schedule.SchedulePersistence$ScheduleRunRow">
         SELECT id, parent_run_id, trigger_type, status, baseline, parameters_json,
                metrics_json, order_results_json, note, created_by, created_at, published_at
         FROM schedule_run
@@ -182,7 +236,7 @@
     </select>
 
     <select id="selectPublishedRun"
-            resultType="com.yimu.aps.schedule.SchedulePersistence$ScheduleRunRow">
+            resultType="com.machining.aps.schedule.SchedulePersistence$ScheduleRunRow">
         SELECT id, parent_run_id, trigger_type, status, baseline, parameters_json,
                metrics_json, order_results_json, note, created_by, created_at, published_at
         FROM schedule_run
@@ -192,7 +246,7 @@
     </select>
 
     <select id="selectBaselineRun"
-            resultType="com.yimu.aps.schedule.SchedulePersistence$ScheduleRunRow">
+            resultType="com.machining.aps.schedule.SchedulePersistence$ScheduleRunRow">
         SELECT id, parent_run_id, trigger_type, status, baseline, parameters_json,
                metrics_json, order_results_json, note, created_by, created_at, published_at
         FROM schedule_run
@@ -202,7 +256,7 @@
     </select>
 
     <select id="selectRuns"
-            resultType="com.yimu.aps.schedule.SchedulePersistence$ScheduleRunRow">
+            resultType="com.machining.aps.schedule.SchedulePersistence$ScheduleRunRow">
         SELECT id, parent_run_id, trigger_type, status, baseline, parameters_json,
                metrics_json, order_results_json, note, created_by, created_at, published_at
         FROM schedule_run
@@ -210,30 +264,33 @@
     </select>
 
     <select id="selectTasks"
-            resultType="com.yimu.aps.schedule.SchedulePersistence$ScheduleTaskRow">
+            resultType="com.machining.aps.schedule.SchedulePersistence$ScheduleTaskRow">
         SELECT st.id, st.run_id, st.order_id, st.order_operation_id, st.op_index,
                o.production_no AS order_key,
                oo.operation_name, oo.operation_group,
                st.equipment_code, st.person_code, st.start_at, st.end_at,
                st.standard_minutes, st.scheduled_minutes, st.order_qty,
-               st.preferred, st.alternative, st.unassigned, st.locked
+               st.preferred, st.alternative, st.unassigned, st.locked,
+               st.lot_id AS lotId, l.lot_no AS lotNo, st.split_no AS splitNo,
+               st.allocated_qty AS allocatedQty, st.route_code AS routeCode, st.frozen
         FROM schedule_task st
         JOIN sales_order o ON o.id = st.order_id
         JOIN order_operation oo ON oo.id = st.order_operation_id
+        JOIN production_lot l ON l.id = st.lot_id
         WHERE st.run_id = #{runId}
-        ORDER BY COALESCE(st.start_at, '9999-12-31 23:59:59'),
-                 st.equipment_code, st.order_id, st.op_index
+        ORDER BY st.id
     </select>
 
     <update id="clearPublished">
         UPDATE schedule_run
-        SET status = 'ARCHIVED'
+        SET status = 'ARCHIVED', flow_status = 'ARCHIVED'
         WHERE status = 'PUBLISHED'
     </update>
 
     <update id="publishRun">
         UPDATE schedule_run
         SET status = 'PUBLISHED',
+            flow_status = 'PUBLISHED',
             published_at = #{publishedAt}
         WHERE id = #{id}
     </update>

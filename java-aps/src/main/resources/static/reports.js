@@ -44,8 +44,9 @@
     async function init() {
         ['refreshBtn', 'newReportBtn', 'operationBody', 'reportBody', 'keywordInput',
             'includeCompleted', 'searchBtn', 'operationSummary', 'orderFilterChip',
-            'reportIdentity', 'exportReportsBtn', 'auditBody', 'auditEntity',
-            'auditRefreshBtn', 'userBody', 'newUserBtn'].forEach(id => el[id] = document.getElementById(id));
+            'reportIdentity', 'exportReportsBtn', 'auditBody', 'auditEntity', 'auditPager',
+            'auditRefreshBtn', 'userBody', 'newUserBtn', 'operationCardTitle',
+            'reportCardTitle', 'reportCardSub'].forEach(id => el[id] = document.getElementById(id));
 
         el.refreshBtn.addEventListener('click', refreshAll);
         el.newReportBtn.addEventListener('click', () => openReportDialog());
@@ -70,8 +71,8 @@
             }
         });
         el.exportReportsBtn.addEventListener('click', exportReports);
-        el.auditRefreshBtn.addEventListener('click', loadAudit);
-        el.auditEntity.addEventListener('change', loadAudit);
+        el.auditRefreshBtn.addEventListener('click', () => loadAudit(1));
+        el.auditEntity.addEventListener('change', () => loadAudit(1));
         el.newUserBtn.addEventListener('click', () => openUserDialog());
         el.userBody.addEventListener('click', event => {
             const edit = event.target.closest('[data-edit-user]');
@@ -99,25 +100,34 @@
             });
         }
 
-        document.addEventListener('aps:user', event => handleUser(event.detail));
-        if (state.user) handleUser(state.user);
-
-        await Promise.all([loadResources(), loadOperations(), loadReports()]);
+        state.user = await Aps.whenUserReady();
+        if (!state.user) return;
+        handleUser(state.user);
+        await refreshAll();
     }
 
     function handleUser(user) {
         state.user = user;
+        const isOperator = user.role === 'OPERATOR';
+        el.newReportBtn.hidden = !Aps.hasPermission('report:create');
         const person = user.personCode ? `绑定人员 ${Aps.esc(user.personCode)}` : '未绑定生产人员档案';
         el.reportIdentity.innerHTML = `<svg class="icon"><use href="#i-user"/></svg>
             <div>当前账号：<strong>${Aps.esc(user.displayName || user.username)}</strong>
             （${Aps.esc(Aps.roleLabel(user.role))}，${person}）。报工人由后端登录上下文确定。</div>`;
-        if (user.role === 'ADMIN') {
-            if (!state.auditLoaded) loadAudit();
-            if (!state.usersLoaded) loadUsers();
+        if (isOperator) {
+            el.operationCardTitle.textContent = '我的可报工任务';
+            el.operationSummary.textContent = '仅显示本人有资格、设备与工序兼容的未完成工序';
+            el.reportCardTitle.textContent = '我的报工记录';
+            el.reportCardSub.textContent = '仅显示实际操作人员为本人的流水；计划员或管理员代录也会归入本人记录';
+            el.includeCompleted.checked = false;
         }
     }
 
     async function loadResources() {
+        if (state.user?.role === 'OPERATOR') {
+            state.resources = {equipment: [], people: []};
+            return;
+        }
         try {
             state.resources = await Aps.api('/api/master/resources');
         } catch (error) {
@@ -126,16 +136,23 @@
     }
 
     async function refreshAll() {
-        await Promise.all([loadOperations(), loadReports(), loadResources()]);
+        await loadResources();
+        await Promise.all([loadOperations(), loadReports()]);
         if (state.user?.role === 'ADMIN') {
+            await loadUsers();
             loadAudit();
-            loadUsers();
         }
     }
 
     async function loadOperations() {
+        if (state.user?.role === 'OPERATOR' && !state.user.personCode) {
+            state.operations = [];
+            el.operationBody.innerHTML = '<tr><td colspan="8" class="empty">当前账号未绑定人员档案，请联系管理员绑定后再查看可报工任务。</td></tr>';
+            return;
+        }
+        const includeCompleted = state.user?.role !== 'OPERATOR' && el.includeCompleted.checked;
         const query = new URLSearchParams({
-            includeCompleted: String(el.includeCompleted.checked),
+            includeCompleted: String(includeCompleted),
             limit: '300'
         });
         if (state.orderId) query.set('orderId', String(state.orderId));
@@ -150,9 +167,12 @@
     }
 
     function renderOperations() {
-        el.operationSummary.textContent = `共 ${state.operations.length} 道工序；剩余数量 = 计划数量 − 累计合格数量`;
+        const isOperator = state.user?.role === 'OPERATOR';
+        el.operationSummary.textContent = `共 ${state.operations.length} 道${isOperator ? '本人可报工' : ''}工序；剩余数量 = 计划数量 − 累计合格数量`;
         if (!state.operations.length) {
-            el.operationBody.innerHTML = `<tr><td colspan="8" class="empty">没有符合条件的工序。可尝试清空关键字或勾选“包含已完成”。</td></tr>`;
+            el.operationBody.innerHTML = `<tr><td colspan="8" class="empty">${isOperator
+                ? '当前没有符合条件的可报工工序。请联系管理员核对人员设备资格，或清空搜索关键字。'
+                : '没有符合条件的工序。可尝试清空关键字或勾选“包含已完成”。'}</td></tr>`;
             return;
         }
         el.operationBody.innerHTML = state.operations.map(op => {
@@ -160,8 +180,11 @@
             const orderStatus = ORDER_STATUS[op.orderStatus] || [op.orderStatus, 'gray'];
             const canReport = op.remainingQty > 0 && op.orderStatus !== 'COMPLETED' && op.orderStatus !== 'CANCELLED';
             const actual = [op.actualEquipmentCode, op.actualPersonCode].filter(Boolean).join(' / ');
+            const production = isOperator
+                ? `<strong>${Aps.esc(op.productionNo)}</strong>`
+                : `<button class="order-number production-link" type="button" data-order-id="${op.orderId}">${Aps.esc(op.productionNo)}</button>`;
             return `<tr>
-                <td><button class="order-number production-link" type="button" data-order-id="${op.orderId}">${Aps.esc(op.productionNo)}</button>
+                <td>${production}
                     <div class="cell-sub">${Aps.esc(op.customerOrderNo)} · ${Aps.esc(op.productName)}</div></td>
                 <td><strong>${op.seqNo}. ${Aps.esc(op.operationName)}</strong>
                     <div class="cell-sub">${Aps.esc(op.operationGroup)} · 第 ${op.seqNo}/${op.lastSeqNo} 道</div></td>
@@ -179,6 +202,11 @@
     }
 
     async function loadReports() {
+        if (state.user?.role === 'OPERATOR' && !state.user.personCode) {
+            state.reports = [];
+            el.reportBody.innerHTML = '<tr><td colspan="6" class="empty">绑定人员档案后才能查看本人报工记录。</td></tr>';
+            return;
+        }
         const query = new URLSearchParams({limit: '150'});
         if (state.orderId) query.set('orderId', String(state.orderId));
         try {
@@ -190,14 +218,15 @@
     }
 
     function renderReports() {
-        el.exportReportsBtn.hidden = state.reports.length === 0;
+        const isOperator = state.user?.role === 'OPERATOR';
+        el.exportReportsBtn.hidden = isOperator || state.reports.length === 0;
         if (!state.reports.length) {
-            el.reportBody.innerHTML = '<tr><td colspan="6" class="empty">还没有报工记录</td></tr>';
+            el.reportBody.innerHTML = `<tr><td colspan="6" class="empty">${isOperator ? '你还没有报工记录' : '还没有报工记录'}</td></tr>`;
             return;
         }
         el.reportBody.innerHTML = state.reports.map(report => `<tr>
             <td class="nowrap">${Aps.fmtDateTime(report.reportedAt)}</td>
-            <td><strong>${Aps.esc(report.productionNo)}</strong><div class="cell-sub">${report.seqNo}. ${Aps.esc(report.operationName)}</div></td>
+            <td><strong>${Aps.esc(report.productionNo)}</strong><div class="cell-sub">${report.seqNo}. ${Aps.esc(report.operationName)} · 批次 ${Aps.esc(report.lotNo || report.lotId || '—')}</div></td>
             <td class="nowrap"><span class="good-qty">合格 ${report.goodQty}</span> / <span class="scrap-qty">报废 ${report.scrapQty}</span></td>
             <td>${report.actualMinutes == null ? '—' : `${Number(report.actualMinutes).toFixed(1)} 分钟`}</td>
             <td>${Aps.esc(report.equipmentName || report.equipmentCode || '—')}<div class="cell-sub">${Aps.esc(report.personName || report.personCode || '—')}</div></td>
@@ -210,6 +239,10 @@
             Aps.toast('登录身份尚未加载，请稍后重试', 'warn');
             return;
         }
+        if (state.user.role === 'OPERATOR' && !state.user.personCode) {
+            Aps.toast('当前账号未关联人员档案，请联系管理员绑定后再报工', 'error');
+            return;
+        }
         const reportable = state.operations.filter(op => op.remainingQty > 0
             && op.orderStatus !== 'COMPLETED' && op.orderStatus !== 'CANCELLED');
         if (!reportable.length) {
@@ -219,17 +252,13 @@
         const operation = reportable.find(op => op.id === operationId) || reportable[0];
         const idempotencyKey = newIdempotencyKey();
         const isOperator = state.user.role === 'OPERATOR';
+        const ownPerson = requiresOwnPerson();
         const people = state.resources.people || [];
-        const defaultPerson = isOperator
+        const defaultPerson = ownPerson
             ? people.find(person => person.code === state.user.personCode)
             : people[0];
 
-        if (isOperator && !state.user.personCode) {
-            Aps.toast('当前账号未关联人员档案，请联系管理员绑定后再报工', 'error');
-            return;
-        }
-
-        const personField = isOperator
+        const personField = ownPerson
             ? `<label class="form-field"><span>实际操作人员</span>
                 <input class="input" value="${Aps.esc(defaultPerson?.name || state.user.personCode)}（${Aps.esc(state.user.personCode)}）" disabled>
                 <input type="hidden" name="personCode" value="${Aps.esc(state.user.personCode)}">
@@ -248,6 +277,12 @@
                         </select>
                     </label>
                     <div class="report-op-info full" id="reportOpInfo"></div>
+                    <label class="form-field"><span>生产批次 *</span>
+                        <select class="select" name="lotId" id="reportLot" required disabled>
+                            <option value="">正在加载批次…</option>
+                        </select>
+                        <span class="field-hint">合格数量按所选批次累计，不超过该批次剩余量。</span>
+                    </label>
                     ${personField}
                     <label class="form-field"><span>实际设备 *</span>
                         <select class="select" name="equipmentCode" id="reportEquipment" required></select>
@@ -259,8 +294,18 @@
                     <label class="form-field"><span>本次报废数量</span>
                         <input class="input" type="number" name="scrapQty" id="reportScrapQty" min="0" step="1" value="0" required>
                     </label>
-                    <label class="form-field full"><span>实际加工分钟（可选）</span>
+                    <label class="form-field"><span>实际加工分钟（可选）</span>
                         <input class="input" type="number" name="actualMinutes" min="0" step="0.01" placeholder="不填则只记录数量">
+                    </label>
+                    <label class="form-field"><span>实际开始时间（可选）</span>
+                        <input class="input" type="datetime-local" name="startedAt">
+                        <span class="field-hint">留空取本次提交时间。</span>
+                    </label>
+                    <label class="form-field"><span>实际结束时间（可选）</span>
+                        <input class="input" type="datetime-local" name="endedAt">
+                    </label>
+                    <label class="form-field full"><span>缺陷 / 报废原因（可选）</span>
+                        <input class="input" name="defectReason" maxlength="256" placeholder="例如：尺寸超差、振纹、材料缺陷">
                     </label>
                 </div>
                 <div class="form-error" data-form-error hidden></div>
@@ -273,53 +318,103 @@
         const operationSelect = content.querySelector('#reportOperation');
         const personSelect = content.querySelector('#reportPerson');
         const equipmentSelect = content.querySelector('#reportEquipment');
+        const lotSelect = content.querySelector('#reportLot');
         const goodInput = content.querySelector('#reportGoodQty');
         let currentOperation = operation;
+        let currentLot = null;
+        let operationLots = [];
 
-        function selectedPerson() {
-            const code = isOperator ? state.user.personCode : personSelect?.value;
-            return people.find(person => person.code === code);
-        }
+        let equipmentRequestVersion = 0;
+        let lotRequestVersion = 0;
 
-        function rebuildEquipment(preferredCode = null) {
-            const person = selectedPerson();
-            const allowed = new Set(person?.equipmentCodes || []);
-            const equipment = (state.resources.equipment || [])
-                .filter(machine => allowed.has(machine.code))
-                .sort((left, right) => {
-                    const leftGroup = left.machineGroup === currentOperation.operationGroup ? 0 : 1;
-                    const rightGroup = right.machineGroup === currentOperation.operationGroup ? 0 : 1;
-                    return leftGroup - rightGroup || left.code.localeCompare(right.code);
-                });
-            if (!equipment.length) {
-                equipmentSelect.innerHTML = '<option value="">该人员没有可操作设备，请先核对资格</option>';
+        async function rebuildEquipment(preferredCode = null) {
+            const requestVersion = ++equipmentRequestVersion;
+            const operationAtRequest = currentOperation;
+            const personCode = ownPerson ? state.user.personCode : personSelect?.value;
+            if (!personCode) {
+                equipmentSelect.innerHTML = '<option value="">请选择实际操作人员</option>';
                 equipmentSelect.disabled = true;
                 return;
             }
-            equipmentSelect.disabled = false;
-            equipmentSelect.innerHTML = equipment.map(machine =>
-                `<option value="${Aps.esc(machine.code)}">${Aps.esc(machine.name)}（${Aps.esc(machine.code)} · ${Aps.esc(machine.machineGroup)}）</option>`).join('');
-            const desired = preferredCode || currentOperation.actualEquipmentCode;
-            if (desired && equipment.some(machine => machine.code === desired)) equipmentSelect.value = desired;
+            const query = new URLSearchParams({operationId: String(operationAtRequest.id)});
+            if (!ownPerson) query.set('personCode', personCode);
+            equipmentSelect.disabled = true;
+            equipmentSelect.innerHTML = '<option value="">正在加载兼容设备…</option>';
+            try {
+                const equipment = await Aps.api(`/api/reports/equipment?${query}`);
+                if (requestVersion !== equipmentRequestVersion || currentOperation !== operationAtRequest) return;
+                if (!equipment.length) {
+                    equipmentSelect.innerHTML = '<option value="">没有兼容且具备资格的设备，请核对工艺、产线、尺寸和人员资格</option>';
+                    return;
+                }
+                equipmentSelect.innerHTML = equipment.map(machine =>
+                    `<option value="${Aps.esc(machine.code)}">${Aps.esc(machine.name)}（${Aps.esc(machine.code)} · ${Aps.esc(machine.machineGroup)}）</option>`).join('');
+                const desired = preferredCode || operationAtRequest.actualEquipmentCode;
+                if (desired && equipment.some(machine => machine.code === desired)) equipmentSelect.value = desired;
+                equipmentSelect.disabled = false;
+            } catch (error) {
+                if (requestVersion !== equipmentRequestVersion) return;
+                equipmentSelect.innerHTML = `<option value="">${Aps.esc(error.message)}</option>`;
+            }
         }
 
-        function configureOperation(op, resetQuantity = true) {
+        function configureOperation(op) {
             currentOperation = op;
+            currentLot = null;
+            operationLots = [];
             content.querySelector('#reportOpInfo').innerHTML = `
                 <span>${Aps.esc(op.productName)}</span>
                 <span>客户单：${Aps.esc(op.customerOrderNo)}</span>
                 <span>工序：${op.seqNo}/${op.lastSeqNo}</span>
                 <span>计划 ${op.plannedQty} · 已合格 ${op.completedQty} · 报废 ${op.scrapQty}</span>
                 <span>交期 ${Aps.fmtDateTime(op.dueAt)}</span>`;
-            goodInput.max = String(op.remainingQty);
-            if (resetQuantity) goodInput.value = op.remainingQty;
-            content.querySelector('#goodQtyHint').textContent = `本道工序最多还可报 ${op.remainingQty} 件合格品；报废数单独记录。`;
+            goodInput.value = '';
+            goodInput.removeAttribute('max');
+            content.querySelector('#goodQtyHint').textContent = '正在读取所选工序的生产批次…';
+            rebuildLots();
             rebuildEquipment();
+        }
+
+        async function rebuildLots() {
+            const requestVersion = ++lotRequestVersion;
+            const operationAtRequest = currentOperation;
+            lotSelect.disabled = true;
+            lotSelect.innerHTML = '<option value="">正在加载批次…</option>';
+            try {
+                const lots = await Aps.api(`/api/reports/operations/${operationAtRequest.id}/lots`);
+                if (requestVersion !== lotRequestVersion || currentOperation !== operationAtRequest) return;
+                operationLots = lots.filter(lot => lot.remainingQty > 0 && lot.status !== 'COMPLETED');
+                if (!operationLots.length) {
+                    lotSelect.innerHTML = '<option value="">该工序没有可报工批次</option>';
+                    content.querySelector('#goodQtyHint').textContent = '所有批次均已报满；如属报废补产，请先由计划员处理批次数量。';
+                    return;
+                }
+                lotSelect.innerHTML = operationLots.map(lot =>
+                    `<option value="${lot.lotId}">${Aps.esc(lot.lotNo)} · 剩余 ${lot.remainingQty} / ${lot.plannedQty}</option>`).join('');
+                lotSelect.disabled = false;
+                configureLot(operationLots[0]);
+            } catch (error) {
+                if (requestVersion !== lotRequestVersion) return;
+                lotSelect.innerHTML = '<option value="">批次加载失败</option>';
+                content.querySelector('#goodQtyHint').textContent = error.message;
+            }
+        }
+
+        function configureLot(lot) {
+            currentLot = lot;
+            goodInput.max = String(lot.remainingQty);
+            goodInput.value = lot.remainingQty;
+            content.querySelector('#goodQtyHint').textContent =
+                `${lot.lotNo} 本批次最多还可报 ${lot.remainingQty} 件合格品；批次已合格 ${lot.completedQty}，报废 ${lot.scrapQty}。`;
         }
 
         operationSelect.addEventListener('change', () => {
             const next = reportable.find(op => op.id === Number(operationSelect.value));
             if (next) configureOperation(next);
+        });
+        lotSelect.addEventListener('change', () => {
+            const next = operationLots.find(lot => lot.lotId === Number(lotSelect.value));
+            if (next) configureLot(next);
         });
         personSelect?.addEventListener('change', () => rebuildEquipment());
         configureOperation(operation);
@@ -337,19 +432,37 @@
                 Aps.showFormError(content, new Error('合格数和报废数至少填写一项大于 0'));
                 return;
             }
-            if (goodQty > currentOperation.remainingQty) {
-                Aps.showFormError(content, new Error(`合格数不能超过剩余 ${currentOperation.remainingQty} 件`));
+            if (!currentLot || !lotSelect.value || lotSelect.disabled) {
+                Aps.showFormError(content, new Error('请选择仍有剩余数量的生产批次'));
+                return;
+            }
+            if (goodQty > currentLot.remainingQty) {
+                Aps.showFormError(content, new Error(`合格数不能超过该批次剩余 ${currentLot.remainingQty} 件`));
+                return;
+            }
+            if (!equipmentSelect.value || equipmentSelect.disabled) {
+                Aps.showFormError(content, new Error('请等待可用设备加载完成，并选择有效设备'));
+                return;
+            }
+            const startedAt = form.elements.startedAt.value || null;
+            const endedAt = form.elements.endedAt.value || null;
+            if (startedAt && endedAt && new Date(endedAt) < new Date(startedAt)) {
+                Aps.showFormError(content, new Error('实际结束时间不能早于开始时间'));
                 return;
             }
             const actualMinutesText = form.elements.actualMinutes.value;
             const payload = {
                 operationId: currentOperation.id,
+                lotId: currentLot.lotId,
                 goodQty,
                 scrapQty,
                 actualMinutes: actualMinutesText === '' ? null : Number(actualMinutesText),
                 equipmentCode: equipmentSelect.value,
-                personCode: isOperator ? state.user.personCode : personSelect.value,
-                idempotencyKey
+                personCode: ownPerson ? state.user.personCode : personSelect.value,
+                idempotencyKey,
+                startedAt,
+                endedAt,
+                defectReason: form.elements.defectReason.value.trim() || null
             };
             const submit = content.querySelector('[type="submit"]');
             Aps.setBusy(submit, true, '提交中…');
@@ -536,14 +649,17 @@
         });
     }
 
-    async function loadAudit() {
+    async function loadAudit(page = state.auditPage || 1) {
         if (state.user?.role !== 'ADMIN') return;
         state.auditLoaded = true;
-        const query = new URLSearchParams({limit: '200'});
+        state.auditPage = page;
+        const query = new URLSearchParams({page: String(page), size: '20'});
         const entityType = el.auditEntity.value;
         if (entityType) query.set('entityType', entityType);
         try {
-            const records = await Aps.api(`/api/audit?${query}`);
+            const result = await Aps.api(`/api/audit?${query}`);
+            const records = result.items;
+            Aps.renderPager(el.auditPager, result, target => loadAudit(target));
             if (!records.length) {
                 el.auditBody.innerHTML = '<tr><td colspan="7" class="empty">当前筛选下没有审计记录</td></tr>';
                 return;
@@ -559,6 +675,7 @@
             </tr>`).join('');
         } catch (error) {
             state.auditLoaded = false;
+            Aps.renderPager(el.auditPager, null, () => {});
             el.auditBody.innerHTML = `<tr><td colspan="7" class="empty">${Aps.esc(error.message)}</td></tr>`;
         }
     }
@@ -574,12 +691,21 @@
     }
 
     function exportReports() {
+        if (state.user?.role === 'OPERATOR') return;
         Aps.downloadCsv(`报工流水-${Aps.toDateTimeInput(new Date()).slice(0, 10)}.csv`,
             ['报工时间', '生产编号', '客户订单号', '工序序号', '工序', '合格数', '报废数', '实际分钟', '设备', '人员', '报工人'],
             state.reports.map(row => [row.reportedAt, row.productionNo, row.customerOrderNo,
                 row.seqNo, row.operationName, row.goodQty, row.scrapQty, row.actualMinutes,
                 row.equipmentName || row.equipmentCode, row.personName || row.personCode,
                 row.reporterName || row.reporterUserId]));
+    }
+
+    function requiresOwnPerson() {
+        const user = state.user;
+        return user.role === 'OPERATOR'
+            || user.dataScope === 'SELF'
+            || user.dataScope === 'LINE_SELF'
+            || !Aps.hasPermission('report:view-all');
     }
 
     function newIdempotencyKey() {

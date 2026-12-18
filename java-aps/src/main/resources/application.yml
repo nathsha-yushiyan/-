@@ -1,6 +1,6 @@
 server:
-  address: ${YIMU_SERVER_ADDRESS:127.0.0.1}
-  port: ${YIMU_SERVER_PORT:8080}
+  address: ${APS_SERVER_ADDRESS:127.0.0.1}
+  port: ${APS_SERVER_PORT:8080}
 
 spring:
   application:
@@ -8,9 +8,9 @@ spring:
   config:
     import: optional:file:./config/application-local.yml
   datasource:
-    url: ${YIMU_DB_URL:jdbc:mysql://127.0.0.1:3306/yimu_aps?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}
-    username: ${YIMU_DB_USERNAME:}
-    password: ${YIMU_DB_PASSWORD:}
+    url: ${APS_DB_URL:jdbc:mysql://127.0.0.1:3306/yimu_aps?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}
+    username: ${APS_DB_USERNAME:}
+    password: ${APS_DB_PASSWORD:}
     hikari:
       maximum-pool-size: 10
       minimum-idle: 1
@@ -34,9 +34,17 @@ mybatis:
 
 app:
   time-zone: Asia/Shanghai
-  seed-demo: ${YIMU_SEED_DEMO:true}
+  seed-demo: ${APS_SEED_DEMO:true}
+  seed-demo-users: ${APS_SEED_DEMO_USERS:false}
+  seed-trial: ${APS_SEED_TRIAL:false}
+  demo-users:
+    confirm-insecure: ${APS_CONFIRM_INSECURE_DEMO:false}
+  trial-users:
+    password: ${APS_TRIAL_PASSWORD:Aps@trial123}
+  bootstrap:
+    admin-password: ${APS_ADMIN_INITIAL_PASSWORD:}
   numbering:
-    production-prefix: ${YIMU_PRODUCTION_NO_PREFIX:YM-DEMO-}
+    production-prefix: ${APS_PRODUCTION_NO_PREFIX:YM-DEMO-}
   scheduler:
     slot-minutes: 30
     horizon-days: 21
@@ -52,4 +60,4 @@ management:
 
 logging:
   level:
-    com.yimu.aps: INFO
+    com.machining.aps: INFO

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>异常与变更审批 · 一木乐业机加排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/admin.css">
+    <style>
+        .workflow-filters { display:flex; gap:12px; align-items:end; flex-wrap:wrap; padding:0 18px 14px; }
+        .workflow-filters .form-field { min-width:170px; }
+        .input-with-button { display:flex; gap:8px; }
+        .form-static { min-height:38px; padding:9px 11px; border:1px solid var(--border,#d8dee4); border-radius:8px; background:var(--soft,#f6f8fa); }
+        .section-title { margin:20px 0 8px; font-size:14px; }
+    </style>
+</head>
+<body data-page="workflow">
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand"><div class="brand-mark">AI</div><div><div class="brand-title">一木乐业机加排产</div><div class="brand-sub">YIMU APS</div></div></div>
+        <nav class="nav" id="desktopNav" aria-label="主导航"></nav>
+        <div class="side-foot"><div id="userBox"></div><div><span class="status-dot"></span>急单、加班、工时与交期变更均保留原值和审批痕迹</div></div>
+    </aside>
+    <main class="main">
+        <header class="topbar">
+            <div><h1 class="page-title">异常与变更审批</h1>
+                <p class="page-sub">批准后才会更新订单工时、急单级别、客户交期或资源加班窗口；已发布计划需重新试排并发布后才采用新口径。</p></div>
+            <div class="top-actions">
+                <a class="btn" id="planFlowLink" href="/approvals.html" hidden>计划版本流转</a>
+                <button class="btn primary" id="refreshBtn" type="button">刷新</button>
+            </div>
+        </header>
+        <div class="content">
+            <div class="notice">申请人不能审批自己的申请（除非系统设置明确允许）；个人 DENY 和产线数据范围在每次请求时重新校验。</div>
+            <section class="card">
+                <div class="card-head">
+                    <div><div class="card-title"><span class="bar"></span>申请记录</div>
+                        <div class="card-sub" id="requestSummary">正在读取申请…</div></div>
+                    <div class="row-actions" id="createArea"></div>
+                </div>
+                <div class="workflow-filters">
+                    <label class="form-field"><span>状态</span>
+                        <select class="select" id="statusFilter">
+                            <option value="">全部</option>
+                            <option value="PENDING">待审批</option>
+                            <option value="APPROVED">已批准</option>
+                            <option value="REJECTED">已驳回</option>
+                            <option value="CANCELLED">已取消</option>
+                        </select>
+                    </label>
+                    <label class="form-field"><span>类型</span>
+                        <select class="select" id="typeFilter">
+                            <option value="">全部</option>
+                            <option value="URGENT">急单</option>
+                            <option value="OVERTIME">加班</option>
+                            <option value="WORKTIME">工时调整</option>
+                            <option value="DUE_CHANGE">交期变更</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead><tr><th>申请</th><th>类型</th><th>申请内容</th><th>申请人 / 时间</th><th>状态 / 处理人</th><th>操作</th></tr></thead>
+                        <tbody id="requestRows"><tr><td colspan="6" class="empty">正在读取…</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+            <p class="footer-note">加班只在批准的设备、人员或班组及时间段内增加可用能力；停机、请假仍会覆盖加班。工时和交期申请使用提交时的原值做并发核对，若订单已被其他操作修改，需要重新发起。</p>
+        </div>
+    </main>
+</div>
+<nav class="mobile-nav" aria-label="移动端导航"><div class="mobile-nav-in" id="mobileNavIn"></div></nav>
+<div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
+<script src="/common.js" defer></script>
+<script src="/workflow.js" defer></script>
+</body>
+</html>

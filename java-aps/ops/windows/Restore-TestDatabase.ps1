@@ -21,13 +21,13 @@ if ($TargetDatabase -notmatch '^yimu_aps_restore_[A-Za-z0-9_]+$' -or $TargetData
     throw 'TargetDatabase must start with yimu_aps_restore_ and contain only letters, digits and underscores.'
 }
 
-$settings = Get-YimuDatabaseSettings
+$settings = Get-MachiningDatabaseSettings
 if ($TargetDatabase -eq $settings.Name -or $TargetDatabase -in @('yimu_aps', 'yimu_aps_test')) {
     throw 'Refusing to restore into an existing application database.'
 }
 
-$mysqlExe = Get-YimuMySqlTool -ToolName 'mysql.exe'
-Set-YimuMySqlPassword -AllowEmptyPassword:$AllowEmptyPassword
+$mysqlExe = Get-MachiningMySqlTool -ToolName 'mysql.exe'
+Set-MachiningMySqlPassword -AllowEmptyPassword:$AllowEmptyPassword
 
 Write-Host 'Safety check: scanning dump for database-switching statements ...'
 $reader = [System.IO.StreamReader]::new($BackupFile, [System.Text.Encoding]::UTF8, $true)
@@ -43,27 +43,27 @@ try {
     $reader.Dispose()
 }
 
-$existing = Invoke-YimuMySqlQuery -MySqlExe $mysqlExe -Settings $settings `
+$existing = Invoke-MachiningMySqlQuery -MySqlExe $mysqlExe -Settings $settings `
     -Sql "SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = '$TargetDatabase';"
 if ($existing) {
     throw "Target database already exists: $TargetDatabase. Choose a new name; nothing was overwritten."
 }
 
 Write-Host "Creating empty test schema '$TargetDatabase' ..."
-Invoke-YimuMySqlQuery -MySqlExe $mysqlExe -Settings $settings `
+Invoke-MachiningMySqlQuery -MySqlExe $mysqlExe -Settings $settings `
     -Sql "CREATE DATABASE ``$TargetDatabase`` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 
 Write-Host 'Restoring backup. This does not modify the source application schema ...'
 try {
-    Invoke-YimuMySqlFile -MySqlExe $mysqlExe -Settings $settings `
+    Invoke-MachiningMySqlFile -MySqlExe $mysqlExe -Settings $settings `
         -Database $TargetDatabase -BackupFile $BackupFile
 } catch {
     Write-Host "Restore failed. The partial schema '$TargetDatabase' was kept for inspection and was not dropped."
     throw
 }
 
-$targetRows = Invoke-YimuMySqlQuery -MySqlExe $mysqlExe -Settings $settings `
-    -Database $TargetDatabase -Sql (Get-YimuRowCountSql)
+$targetRows = Invoke-MachiningMySqlQuery -MySqlExe $mysqlExe -Settings $settings `
+    -Database $TargetDatabase -Sql (Get-MachiningRowCountSql)
 $actualCounts = [ordered]@{}
 foreach ($line in $targetRows) {
     $parts = $line -split "`t", 2
@@ -80,8 +80,8 @@ if (Test-Path -LiteralPath $countsPath -PathType Leaf) {
     $comparisonSource = 'backup counts manifest'
 } else {
     Write-Warning "Counts file not found. Comparing with the current source schema instead; later source changes can make this differ."
-    $sourceRows = Invoke-YimuMySqlQuery -MySqlExe $mysqlExe -Settings $settings `
-        -Database $settings.Name -Sql (Get-YimuRowCountSql)
+    $sourceRows = Invoke-MachiningMySqlQuery -MySqlExe $mysqlExe -Settings $settings `
+        -Database $settings.Name -Sql (Get-MachiningRowCountSql)
     foreach ($line in $sourceRows) {
         $parts = $line -split "`t", 2
         if ($parts.Count -eq 2) { $expectedCounts[$parts[0]] = [long]$parts[1] }
@@ -126,4 +126,4 @@ if ($mismatches.Count -gt 0) {
 }
 
 Write-Host "Restore verified in isolated schema: $TargetDatabase"
-Write-Host "No application was switched to this schema. To inspect it, use MySQL or start a separate app instance with YIMU_DB_NAME/YIMU_DB_URL pointing to it."
+Write-Host "No application was switched to this schema. To inspect it, use MySQL or start a separate app instance with APS_DB_NAME/APS_DB_URL pointing to it."

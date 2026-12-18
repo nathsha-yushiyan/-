@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0a0d12">
+    <title>Excel 数据导入 · 一木乐业机加排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/schedule.css">
+    <style>
+        .import-grid{display:grid;grid-template-columns:minmax(320px,420px) 1fr;gap:16px;align-items:start}
+        .import-form{padding:18px}
+        .import-form .form-field{margin-bottom:13px}
+        .import-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}
+        .import-hint{font-size:12px;line-height:1.65;color:var(--muted,#8b98a9)}
+        .import-summary{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+        .import-stat{border:1px solid var(--line);border-radius:9px;padding:9px 13px;min-width:92px}
+        .import-stat strong{display:block;font-size:20px;line-height:1.25}
+        .import-stat span{font-size:12px;color:var(--muted,#8b98a9)}
+        .import-stat.bad strong{color:#ff8a8a}.import-stat.good strong{color:#69d39b}
+        .mapping-columns{display:flex;gap:7px;flex-wrap:wrap;margin:9px 0 14px}
+        .header-chip{border:1px solid var(--line);border-radius:999px;padding:4px 9px;font-size:12px;color:#b8c5d3}
+        .mapping-table{width:100%;font-size:12px}
+        .mapping-table td,.mapping-table th{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left}
+        .import-warnings{padding:11px 13px;border:1px solid rgba(240,180,80,.28);border-radius:9px;margin:10px 0;color:#e7c98f;font-size:12px;line-height:1.65}
+        .import-row-error{color:#ff9a9a;white-space:normal;min-width:210px;max-width:360px}
+        .import-row-warning{color:#e7c98f;font-size:12px;margin-top:5px;max-width:360px}
+        .import-kv{display:grid;grid-template-columns:max-content 1fr;gap:2px 8px;font-size:12px;max-width:430px}
+        .import-kv dt{color:#8b98a9}.import-kv dd{margin:0;word-break:break-all}
+        .raw-preview{max-height:55vh;overflow:auto;white-space:pre-wrap;word-break:break-all;font-size:12px;line-height:1.6}
+        .import-file-meta{font-size:12px;color:#8b98a9;word-break:break-all}
+        .import-result-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+        .import-filter{display:flex;align-items:center;gap:7px;font-size:12px;white-space:nowrap}
+        .row-detail-btn{padding:3px 7px;font-size:12px}
+        .import-empty{padding:28px;text-align:center;color:#8b98a9}
+        @media (max-width:1100px){.import-grid{grid-template-columns:1fr}}
+    </style>
+</head>
+<body data-page="imports">
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand"><div class="brand-mark">AI</div><div><div class="brand-title">一木乐业机加排产</div><div class="brand-sub">YIMU APS</div></div></div>
+        <nav class="nav" id="desktopNav" aria-label="主导航"></nav>
+        <div class="side-foot"><div id="userBox"></div><div><span class="status-dot"></span>预览只写导入暂存表<br>确认后才写入业务数据</div></div>
+    </aside>
+    <main class="main">
+        <header class="topbar">
+            <div><h1 class="page-title">Excel 数据导入</h1>
+                <p class="page-sub">设备、人员资格、订单/WIP、工艺工时与历史计划的统一入口；支持 XLS、XLSX、XLSM 和 CSV。</p></div>
+            <div class="top-actions">
+                <a class="btn" href="/dashboard.html"><svg class="icon"><use href="#i-arrow"/></svg><span>返回总览</span></a>
+            </div>
+        </header>
+        <div class="content">
+            <section class="snapshot-notice">
+                <svg class="icon"><use href="#i-warning"/></svg>
+                <span><strong>提交规则：</strong>预览不会新增订单、设备或工艺。默认必须全部行校验通过才能提交；提交在一个事务内完成，任一行失败则整批回滚。重复点击提交不会重复写入。历史计划只在导入批次中作为历史订单/WIP 参考归档，不创建正式订单，也不生成排产版本或任务。</span>
+            </section>
+
+            <div class="import-grid">
+                <section class="card">
+                    <div class="card-head"><div><div class="card-title"><span class="bar"></span>1. 上传与映射</div>
+                        <div class="card-sub">文件上限 10MB，展开后最多 20,000 行</div></div></div>
+                    <form class="import-form" id="importForm">
+                        <label class="form-field">
+                            <span>导入类型</span>
+                            <select class="select" id="importType" name="importType">
+                                <option value="EQUIPMENT">设备清单</option>
+                                <option value="PERSON">人员技能 / 设备资格</option>
+                                <option value="WIP_ORDER">在制 / 订单</option>
+                                <option value="ROUTE_HOURS">工艺工时</option>
+                                <option value="HISTORY_PLAN">历史计划（仅批次参考归档）</option>
+                            </select>
+                        </label>
+                        <label class="form-field">
+                            <span>Excel / CSV 文件</span>
+                            <input class="input" id="importFile" type="file" name="file"
+                                   accept=".xls,.xlsx,.xlsm,.csv" required>
+                        </label>
+                        <div class="form-field">
+                            <span>标准模板</span>
+                            <a class="btn" id="templateLink" href="/api/imports/templates/EQUIPMENT">下载当前类型 CSV 模板</a>
+                            <span class="import-hint">模板含一行虚拟示例，正式导入前请删除示例。</span>
+                        </div>
+                        <div class="form-field">
+                            <span>已保存映射（可选）</span>
+                            <div style="display:flex;gap:8px">
+                                <select class="select" id="savedMapping" aria-label="已保存映射"><option value="">选择映射</option></select>
+                                <button class="btn" id="applyMappingBtn" type="button">应用</button>
+                            </div>
+                        </div>
+                        <details>
+                            <summary class="import-hint" style="cursor:pointer">高级：mappingJson、厂家原表直导与多行表头</summary>
+                            <label class="form-field" style="margin-top:10px">
+                                <span>字段映射 JSON（可留空自动识别）</span>
+                                <textarea class="input" id="mappingJson" rows="10" spellcheck="false"
+                                          placeholder='{"fields":{"productionNo":"生产编号","dueAt":"要求交期"},"headerRows":2}'></textarea>
+                                <span class="import-hint">fields 的键为标准字段，值为实际表头；也可用 "#1" 或 "column:D" 指定列。headerRow 为表头所在的 1 基行号，headerRows 为需要合并的表头行数。</span>
+                                <span class="import-hint" style="display:block;margin-top:6px">
+                                    厂家原始 Excel（设备清单、人员技能表、在制总表、工时定额卡）可直接上传，系统按原表结构自动识别；可用选项：
+                                    <code>{"desensitize":true}</code> 对姓名/质量编号脱敏；
+                                    <code>{"native":{"lineCodeMap":{"精工车间":"L01","空天车间":"L02"}}}</code> 映射车间到产线；
+                                    <code>{"native":{"defaultLineCode":"L01"}}</code> 指定新工艺路线的默认产线；
+                                    <code>{"native":{"personCodePrefix":"P"}}</code> 指定人员自动编号前缀；
+                                    <code>{"nativeLayout":"off"}</code> 可关闭原表直导、回到通用解析。
+                                </span>
+                            </label>
+                            <button class="btn small" id="saveMappingBtn" type="button">保存当前映射</button>
+                        </details>
+                        <div class="import-actions">
+                            <button class="btn primary" id="previewBtn" type="submit">上传并预览</button>
+                        </div>
+                        <div class="form-error" id="previewError" data-form-error hidden></div>
+                    </form>
+                </section>
+
+                <section class="card" id="resultCard" hidden>
+                    <div class="card-head import-result-head">
+                        <div><div class="card-title"><span class="bar"></span>2. 校验与确认提交</div>
+                            <div class="card-sub" id="batchTitle">尚未生成预览批次</div></div>
+                        <div class="import-filter">
+                            <label><input type="checkbox" id="errorsOnly"> 只看错误</label>
+                            <button class="btn small" id="refreshBatchBtn" type="button">刷新</button>
+                        </div>
+                    </div>
+                    <div class="card-body" id="resultBody">
+                        <div class="import-file-meta" id="fileMeta"></div>
+                        <div class="import-summary" id="summary"></div>
+                        <div class="import-warnings" id="globalWarnings" hidden></div>
+                        <details id="mappingDetails" open>
+                            <summary>可用表头与已识别字段</summary>
+                            <div class="mapping-columns" id="availableHeaders"></div>
+                            <div class="table-wrap">
+                                <table class="mapping-table">
+                                    <thead><tr><th>标准字段</th><th>实际表头</th></tr></thead>
+                                    <tbody id="fieldMappingBody"></tbody>
+                                </table>
+                            </div>
+                        </details>
+                        <div class="import-actions" style="margin-bottom:12px">
+                            <button class="btn primary" id="commitBtn" type="button">确认整批提交</button>
+                            <a class="btn" id="errorsCsvBtn" href="#">下载错误 CSV</a>
+                        </div>
+                        <div class="form-error" id="commitError" data-form-error hidden></div>
+                        <div class="table-wrap">
+                            <table class="cap-table">
+                                <thead><tr><th>位置</th><th>业务键 / 状态</th><th>规范化值与提示</th><th>错误</th><th>原始值</th></tr></thead>
+                                <tbody id="rowBody"></tbody>
+                            </table>
+                        </div>
+                        <p class="footer-note" id="rowFootnote"></p>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+</div>
+<nav class="mobile-nav" aria-label="手机端导航"><div class="mobile-nav-in" id="mobileNavIn"></div></nav>
+<div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
+<script src="/common.js" defer></script>
+<script src="/imports.js" defer></script>
+</body>
+</html>

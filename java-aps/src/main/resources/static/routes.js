@@ -1,15 +1,19 @@
 (() => {
     'use strict';
 
-    const state = {lines: [], routes: [], lineCode: ''};
+    const state = {lines: [], routes: [], equipment: [], lineCode: ''};
     const el = id => document.getElementById(id);
     const canEdit = () => document.body.dataset.role !== 'OPERATOR';
 
     async function load() {
         try {
-            const data = await Aps.api('/api/master/order-form');
+            const [data, resources] = await Promise.all([
+                Aps.api('/api/master/order-form'),
+                canEdit() ? Aps.api('/api/master/resources') : Promise.resolve(null)
+            ]);
             state.lines = data.lines || [];
             state.routes = data.routes || [];
+            state.equipment = resources?.equipment || [];
         } catch (error) {
             Aps.toast(error.message, 'warn');
             el('routeList').innerHTML = `<div class="empty">${Aps.esc(error.message)}</div>`;
@@ -61,7 +65,8 @@
             </div>
             <div class="route-ops">${route.operations.map(op => `<div class="route-op">
                 <div class="route-op-name">${op.seq}. ${Aps.esc(op.name)}</div>
-                <div class="route-op-time"><span class="route-op-group">${Aps.esc(op.group || '未分组')}</span><br>
+                <div class="route-op-time"><span class="route-op-group">${Aps.esc(op.group || '未分组')}</span>
+                    ${op.designatedEquipmentCode ? `<span class="route-op-designated">指定机台 ${Aps.esc(op.designatedEquipmentCode)}</span>` : ''}<br>
                     准备 ${op.setupMinutes} 分 · 单件 ${op.unitMinutes} 分</div>
             </div>`).join('')}</div>
         </article>`).join('');
@@ -75,12 +80,16 @@
         if (!route) return;
         const content = Aps.openModal(`编辑工时 · ${route.label || route.productName || route.code}`, `
             <form id="routeHoursForm">
-                <div class="route-edit-notice">只修改工艺模板，不回写已有订单工序快照。提交会更新该路线的全部工序工时。</div>
+                <div class="route-edit-notice">只修改工艺模板，不回写已有订单工序快照。指定机台在排产时为硬约束（不可拆分到其他机台）；已有订单如需调整请在订单详情里临时修改。</div>
                 <div class="hours-edit-table">
-                    <div class="hours-edit-head"><span>序号 / 工序</span><span>设备组</span><span>准备工时（分）</span><span>单件工时（分）</span></div>
+                    <div class="hours-edit-head"><span>序号 / 工序</span><span>设备组</span><span>指定机台（硬约束）</span><span>准备工时（分）</span><span>单件工时（分）</span></div>
                     ${route.operations.map(op => `<div class="hours-edit-row" data-op-row data-seq="${op.seq}">
                         <div><strong>${op.seq}. ${Aps.esc(op.name)}</strong></div>
                         <div class="muted">${Aps.esc(op.group || '—')}</div>
+                        <select class="input" name="designated-${op.seq}" aria-label="${Aps.esc(op.name)}指定机台">
+                            <option value="">不指定</option>
+                            ${state.equipment.map(eq => `<option value="${Aps.esc(eq.code)}"${eq.code === op.designatedEquipmentCode ? ' selected' : ''}>${Aps.esc(eq.code)} · ${Aps.esc(eq.name || '')}</option>`).join('')}
+                        </select>
                         <input class="input" type="number" min="0" step="0.1" name="setup-${op.seq}" value="${op.setupMinutes}" aria-label="${Aps.esc(op.name)}准备工时" required>
                         <input class="input" type="number" min="0" step="0.1" name="unit-${op.seq}" value="${op.unitMinutes}" aria-label="${Aps.esc(op.name)}单件工时" required>
                     </div>`).join('')}
@@ -97,7 +106,8 @@
             const operations = [...form.querySelectorAll('[data-op-row]')].map(row => ({
                 seqNo: Number(row.dataset.seq),
                 setupMinutes: Number(form.elements[`setup-${row.dataset.seq}`].value),
-                unitMinutes: Number(form.elements[`unit-${row.dataset.seq}`].value)
+                unitMinutes: Number(form.elements[`unit-${row.dataset.seq}`].value),
+                designatedEquipmentCode: form.elements[`designated-${row.dataset.seq}`].value
             }));
             if (operations.some(op => !Number.isFinite(op.setupMinutes) || !Number.isFinite(op.unitMinutes)
                     || op.setupMinutes < 0 || op.unitMinutes < 0)) {

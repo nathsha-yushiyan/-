@@ -80,3 +80,7 @@
     .login-kicker { margin-bottom: 13px; font-size: 10.5px; }
     .login-form-panel { padding-top: 28px; }
 }
+
+.force-password-card { margin-top: 20px; padding: 20px; border: 1px solid rgba(255,105,0,0.35); border-radius: 12px; background: rgba(255,105,0,0.06); }
+.force-password-card h3 { margin: 0 0 6px; font-size: 16px; }
+.force-password-card .login-submit { margin-top: 4px; }

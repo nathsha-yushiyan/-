@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>生产批次 · 一木乐业机加排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/batch.css">
+</head>
+<body data-page="batches">
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-mark">AI</div>
+            <div><div class="brand-title">一木乐业机加排产</div><div class="brand-sub">YIMU APS</div></div>
+        </div>
+        <nav class="nav" id="desktopNav" aria-label="主导航"></nav>
+        <div class="side-foot"><div id="userBox"></div><div><span class="status-dot"></span>批次工序独立报工 · 订单汇总保留</div></div>
+    </aside>
+    <main class="main">
+        <header class="topbar">
+            <div><h1 class="page-title">生产批次</h1><p class="page-sub">同一订单可拆成多个生产批次；每道工序按批次记录计划、合格、报废和实际人员设备。</p></div>
+            <div class="top-actions">
+                <button class="btn" id="refreshBtn" type="button">刷新</button>
+                <button class="btn primary" id="splitBtn" type="button" data-permission="batch:edit" hidden>拆分批次</button>
+            </div>
+        </header>
+        <div class="content">
+            <section class="card batch-toolbar">
+                <div class="batch-order-picker">
+                    <label class="form-field"><span>选择订单</span><select class="select" id="orderSelect"></select></label>
+                    <a class="btn" id="deliveryLink" href="/deliveries.html">查看分批交付</a>
+                </div>
+                <div class="batch-summary" id="batchSummary">正在读取订单…</div>
+            </section>
+            <div id="lotList" class="lot-list">
+                <div class="empty-state">正在读取生产批次…</div>
+            </div>
+        </div>
+    </main>
+</div>
+<nav class="mobile-nav" aria-label="移动端导航"><div class="mobile-nav-in" id="mobileNavIn"></div></nav>
+<script src="/common.js" defer></script>
+<script src="/batches.js" defer></script>
+</body>
+</html>

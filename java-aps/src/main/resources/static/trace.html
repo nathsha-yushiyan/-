@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>生产编号追溯 · 一木乐业机加排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/batch.css">
+    <style>
+        .trace-search { display:flex; gap:12px; align-items:end; flex-wrap:wrap; }
+        .trace-search .form-field { min-width:240px; }
+        .trace-search .or { padding-bottom:10px; color:var(--muted,#8b949e); }
+        .trace-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:14px 0; }
+        .trace-stat { padding:14px; border:1px solid var(--line,#30363d); border-radius:10px; background:rgba(127,127,127,.06); }
+        .trace-stat .label { color:var(--muted,#8b949e); font-size:12px; margin-bottom:6px; }
+        .trace-stat .value { font-size:18px; font-weight:650; word-break:break-word; }
+        .trace-section { margin-top:18px; }
+        .trace-json { max-width:360px; max-height:180px; overflow:auto; white-space:pre-wrap; word-break:break-word; font-size:11px; }
+        .trace-timeline { list-style:none; margin:0; padding:0 0 0 22px; border-left:2px solid var(--line,#30363d); }
+        .trace-timeline li { position:relative; padding:0 0 16px 14px; }
+        .trace-timeline li::before { content:''; position:absolute; left:-29px; top:4px; width:10px; height:10px; border-radius:50%; background:#ff6900; }
+        .trace-time { color:var(--muted,#8b949e); font-size:12px; }
+        .trace-event-title { font-weight:650; margin:3px 0; }
+        .trace-event-detail { color:var(--muted,#b0b7bf); font-size:13px; word-break:break-word; }
+        .trace-limitations { font-size:12px; color:var(--muted,#8b949e); }
+        .trace-limitations li { margin:5px 0; }
+        .print-only { display:none; }
+        .print-signatures { display:none; margin-top:24px; grid-template-columns:repeat(4,1fr); gap:24px; }
+        @media (max-width:1100px) { .trace-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+        @media print {
+            @page { size:A4 landscape; margin:9mm; }
+            body { background:#fff !important; color:#111 !important; font-size:10px; }
+            .sidebar,.topbar,.mobile-nav,.trace-search-card,.no-print { display:none !important; }
+            .main { margin:0 !important; width:100% !important; }
+            .content { padding:0 !important; max-width:none !important; }
+            .app { display:block !important; }
+            .card { border:1px solid #999 !important; box-shadow:none !important; break-inside:auto; margin:0 0 8px !important; padding:6px !important; }
+            .card-head { padding:4px 0 !important; }
+            .data-table { font-size:9px !important; }
+            .data-table th,.data-table td { padding:4px !important; color:#111 !important; }
+            .table-wrap { overflow:visible !important; }
+            .trace-summary { grid-template-columns:repeat(4,1fr) !important; gap:5px !important; }
+            .trace-stat { border:1px solid #999 !important; padding:5px !important; }
+            .trace-stat .value { font-size:12px !important; }
+            .trace-section { break-inside:auto; margin-top:8px !important; }
+            .trace-json { max-height:none; overflow:visible; }
+            details { open:true; }
+            details > summary { display:none; }
+            details > .trace-json { display:block !important; }
+            .print-only { display:block !important; }
+            .print-signatures { display:grid !important; }
+            .print-page-title { text-align:center; font-size:20px; font-weight:700; margin:0 0 8px; }
+            .trace-timeline li { break-inside:avoid; }
+            .pill { border:1px solid #777 !important; color:#111 !important; background:#fff !important; }
+        }
+    </style>
+</head>
+<body data-page="trace">
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-mark">AI</div>
+            <div><div class="brand-title">一木乐业机加排产</div><div class="brand-sub">YIMU APS</div></div>
+        </div>
+        <nav class="nav" id="desktopNav" aria-label="主导航"></nav>
+        <div class="side-foot"><div id="userBox"></div><div><span class="status-dot"></span>按订单产线鉴权 · 单订单全链路追溯</div></div>
+    </aside>
+    <main class="main">
+        <header class="topbar">
+            <div>
+                <h1 class="page-title">生产编号追溯与流水卡</h1>
+                <p class="page-sub">只能按生产编号或订单 ID 逐单查询，不能列出全厂订单；服务端使用当前账号数据范围和产线权限校验。</p>
+            </div>
+            <div class="top-actions">
+                <button class="btn" id="printBtn" type="button" hidden>打印流水卡</button>
+            </div>
+        </header>
+        <div class="content">
+            <section class="card trace-search-card">
+                <form id="traceForm" class="trace-search">
+                    <label class="form-field"><span>生产编号</span><input class="input" id="productionNoInput" maxlength="64" placeholder="输入完整生产编号" autocomplete="off"></label>
+                    <span class="or">或</span>
+                    <label class="form-field"><span>订单 ID</span><input class="input" id="orderIdInput" type="number" min="1" placeholder="例如 1"></label>
+                    <button class="btn primary" type="submit">追溯</button>
+                </form>
+                <div class="form-error" id="traceError" hidden style="margin-top:12px"></div>
+            </section>
+            <div id="loadingBox" class="empty-state" hidden>正在汇总订单、批次、工序、检验、返工、外协和交付记录…</div>
+            <div id="printArea" hidden>
+                <div class="print-only print-page-title">生产流水卡 / 质量追溯记录</div>
+                <div class="print-only" id="printMeta"></div>
+                <div id="traceContent"></div>
+                <div class="print-signatures">
+                    <span>计划员：____________</span><span>检验员：____________</span>
+                    <span>生产确认：____________</span><span>日期：____________</span>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+<nav class="mobile-nav" aria-label="移动端导航"><div class="mobile-nav-in" id="mobileNavIn"></div></nav>
+<script src="/common.js" defer></script>
+<script src="/trace.js" defer></script>
+</body>
+</html>

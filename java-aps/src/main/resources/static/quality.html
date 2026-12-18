@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>质量检验与证据 · 一木乐业机加排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/batch.css">
+    <style>
+        .quality-filter-grid { display:grid; grid-template-columns:repeat(6,minmax(130px,1fr)); gap:12px; align-items:end; }
+        .quality-filter-grid .form-field span { font-size:12px; }
+        .quality-actions { display:flex; gap:6px; flex-wrap:wrap; }
+        .quality-subline { color:var(--muted,#8b949e); font-size:12px; margin-top:4px; }
+        .quality-detail-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px 18px; margin:0 0 18px; }
+        .quality-detail-grid dt { color:var(--muted,#8b949e); font-size:12px; margin-bottom:4px; }
+        .quality-detail-grid dd { margin:0; word-break:break-word; }
+        .quality-measured { max-height:220px; overflow:auto; padding:12px; border:1px solid var(--line,#30363d); border-radius:8px; background:rgba(127,127,127,.08); white-space:pre-wrap; word-break:break-word; }
+        .quality-upload { display:flex; gap:10px; align-items:end; flex-wrap:wrap; margin-top:14px; padding-top:14px; border-top:1px solid var(--line,#30363d); }
+        .quality-upload .form-field { min-width:220px; }
+        .quality-evidence-name { word-break:break-all; }
+        .quality-warning { padding:10px 12px; border-radius:8px; background:rgba(210,153,34,.12); margin:10px 0; }
+        @media (max-width:1200px) { .quality-filter-grid { grid-template-columns:repeat(3,minmax(150px,1fr)); } }
+        @media print {
+            .sidebar,.topbar,.mobile-nav,.quality-filter-grid,.quality-actions,.no-print { display:none !important; }
+            .main { margin:0 !important; } .content { padding:0 !important; }
+            .card { break-inside:avoid; box-shadow:none; }
+        }
+    </style>
+</head>
+<body data-page="quality">
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-mark">AI</div>
+            <div><div class="brand-title">一木乐业机加排产</div><div class="brand-sub">YIMU APS</div></div>
+        </div>
+        <nav class="nav" id="desktopNav" aria-label="主导航"></nav>
+        <div class="side-foot"><div id="userBox"></div><div><span class="status-dot"></span>首件门 · 检验留痕 · 质量证据保留</div></div>
+    </aside>
+    <main class="main">
+        <header class="topbar">
+            <div>
+                <h1 class="page-title">质量检验与证据</h1>
+                <p class="page-sub">覆盖来料、首件、自检、终检和外协回厂复检。检验结论与最终处置分权；附件下载需要 quality:attachment。</p>
+            </div>
+            <div class="top-actions">
+                <button class="btn" id="refreshBtn" type="button">刷新</button>
+                <button class="btn primary" id="newInspectionBtn" type="button" data-permission="quality:inspect" hidden>登记检验</button>
+            </div>
+        </header>
+        <div class="content">
+            <div class="snapshot-notice">
+                <svg class="icon"><use href="#i-check"/></svg>
+                <div>首件要求按订单工序和生产批次生效；首件 FAIL 后可新增重检记录。首件 PASS 前，批量合格数量报工会被后端拒绝，仅报废数量报工不受此限制。</div>
+            </div>
+            <section class="card batch-toolbar">
+                <div class="quality-filter-grid">
+                    <label class="form-field"><span>订单</span><select class="select" id="filterOrder"><option value="">全部可访问订单</option></select></label>
+                    <label class="form-field"><span>生产批次</span><select class="select" id="filterLot" disabled><option value="">全部批次</option></select></label>
+                    <label class="form-field"><span>订单工序</span><select class="select" id="filterOperation" disabled><option value="">全部工序</option></select></label>
+                    <label class="form-field"><span>检验类型</span><select class="select" id="filterType">
+                        <option value="">全部类型</option><option value="IQC">来料检验 IQC</option><option value="FIRST_ARTICLE">首件检验</option><option value="SELF">自检</option><option value="FINAL">终检</option><option value="OUTSOURCING_RETURN">外协回厂复检</option>
+                    </select></label>
+                    <label class="form-field"><span>结论</span><select class="select" id="filterResult">
+                        <option value="">全部结论</option><option value="PASS">PASS</option><option value="FAIL">FAIL</option><option value="PENDING">PENDING</option><option value="CONDITIONAL_PASS">CONDITIONAL_PASS</option>
+                    </select></label>
+                    <label class="form-field"><span>生产编号</span><input class="input" id="filterProductionNo" placeholder="支持模糊匹配"></label>
+                </div>
+                <div class="quality-actions" style="margin-top:12px;justify-content:flex-end">
+                    <button class="btn" id="resetFilterBtn" type="button">重置</button>
+                    <button class="btn primary" id="searchBtn" type="button">查询</button>
+                </div>
+            </section>
+            <section class="card">
+                <div class="card-head">
+                    <div><div class="card-title"><span class="bar"></span>检验记录</div>
+                        <div class="card-sub" id="resultSummary">按检验时间倒序显示；实测值、缺陷原因、图号和处置均保留在记录中。</div></div>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead><tr><th>检验时间</th><th>生产编号 / 批次</th><th>工序</th><th>类型 / 结论</th><th>缺陷 / 图号</th><th>处置</th><th>检验员</th><th>附件</th><th>操作</th></tr></thead>
+                        <tbody id="inspectionRows"><tr><td colspan="9" class="empty">正在读取检验记录…</td></tr></tbody>
+                    </table>
+                </div>
+                <div class="pager" id="inspectionPager"></div>
+            </section>
+        </div>
+    </main>
+</div>
+<nav class="mobile-nav" aria-label="移动端导航"><div class="mobile-nav-in" id="mobileNavIn"></div></nav>
+<script src="/common.js" defer></script>
+<script src="/quality.js" defer></script>
+</body>
+</html>

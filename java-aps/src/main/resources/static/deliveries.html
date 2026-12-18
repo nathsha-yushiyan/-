@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>分批交付 · 一木乐业机加排产</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/batch.css">
+</head>
+<body data-page="deliveries">
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-mark">AI</div>
+            <div><div class="brand-title">一木乐业机加排产</div><div class="brand-sub">YIMU APS</div></div>
+        </div>
+        <nav class="nav" id="desktopNav" aria-label="主导航"></nav>
+        <div class="side-foot"><div id="userBox"></div><div><span class="status-dot"></span>交付计划、发货与签收分别留痕</div></div>
+    </aside>
+    <main class="main">
+        <header class="topbar">
+            <div><h1 class="page-title">分批交付与签收</h1><p class="page-sub">按订单登记本次交付数量，累计不得超过订单数量；实际发货和客户签收时间用于真实准时率统计。</p></div>
+            <div class="top-actions">
+                <button class="btn" id="refreshBtn" type="button">刷新</button>
+                <button class="btn primary" id="createBtn" type="button" data-permission="delivery:edit" hidden>登记交付</button>
+            </div>
+        </header>
+        <div class="content">
+            <section class="card batch-toolbar">
+                <div class="batch-order-picker">
+                    <label class="form-field"><span>订单范围</span><select class="select" id="orderSelect"></select></label>
+                    <a class="btn" id="batchLink" href="/batches.html">查看生产批次</a>
+                </div>
+                <div class="batch-summary" id="orderSummary">正在读取交付记录…</div>
+            </section>
+            <section class="delivery-stats" id="deliveryStats"></section>
+            <section class="card delivery-table-card">
+                <div class="card-head"><div><div class="card-title"><span class="bar"></span>交付批次</div>
+                    <div class="card-sub">D01、D02 为订单内交付批号，不等同于生产批次；关联生产批次仅用于追溯。</div></div></div>
+                <div class="table-wrap"><table class="data-table">
+                    <thead><tr><th>交付单号</th><th>生产编号 / 客户采购单</th><th>关联生产批次</th><th>数量</th><th>计划发货</th><th>实际发货</th><th>签收 / 签收人</th><th>状态</th><th>备注</th><th>操作</th></tr></thead>
+                    <tbody id="deliveryRows"><tr><td colspan="10" class="empty">正在读取…</td></tr></tbody>
+                </table></div>
+            </section>
+        </div>
+    </main>
+</div>
+<nav class="mobile-nav" aria-label="移动端导航"><div class="mobile-nav-in" id="mobileNavIn"></div></nav>
+<script src="/common.js" defer></script>
+<script src="/deliveries.js" defer></script>
+</body>
+</html>

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#0a0d12">
-    <title>登录 · 机加智能排产</title>
+    <title>登录 · 一木乐业机加排产</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6900'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="/styles.css">
     <link rel="stylesheet" href="/login.css">
@@ -14,7 +14,7 @@
     <section class="login-brand-panel" aria-label="系统介绍">
         <div class="login-brand">
             <div class="brand-mark">AI</div>
-            <div><div class="brand-title">机加智能排产</div><div class="brand-sub">MACHINING APS</div></div>
+            <div><div class="brand-title">一木乐业机加排产</div><div class="brand-sub">YIMU APS</div></div>
         </div>
         <div class="login-message">
             <div class="login-kicker">交期优先 · 工序级排产 · 版本可追溯</div>
@@ -44,15 +44,20 @@
                 <div class="login-error" id="loginError" role="alert" hidden></div>
                 <button class="btn primary login-submit" id="loginSubmit" type="submit">登录</button>
             </form>
-            <div class="local-accounts" id="localAccounts" hidden>
-                <div class="local-accounts-title">本机演示账号（首次登录后请修改密码）</div>
-                <div class="account-chips">
-                    <button type="button" data-username="admin" data-password="Admin@123456">管理员</button>
-                    <button type="button" data-username="planner" data-password="Planner@123456">计划员</button>
-                    <button type="button" data-username="operator" data-password="Operator@123456">操作员</button>
-                </div>
-            </div>
             <p class="login-security">仅限授权人员使用。不要在公用电脑上保存密码；开放手机或内网访问前，请先修改初始密码。</p>
+
+            <form id="forcePasswordForm" class="force-password-card" autocomplete="off" hidden>
+                <h3>请先修改初始密码</h3>
+                <p class="login-sub">该账号使用统一的初始密码，首次登录必须设置自己的新密码后才能进入系统。</p>
+                <label class="login-field"><span>新密码（至少 8 位）</span>
+                    <input class="input" type="password" name="newPassword" minlength="8" maxlength="72" required autocomplete="new-password" placeholder="请输入新密码">
+                </label>
+                <label class="login-field"><span>再次输入新密码</span>
+                    <input class="input" type="password" name="confirmPassword" minlength="8" maxlength="72" required autocomplete="new-password" placeholder="请再次输入新密码">
+                </label>
+                <div class="login-error" id="forcePasswordError" role="alert" hidden></div>
+                <button class="btn primary login-submit" id="forcePasswordSubmit" type="submit">设置新密码并进入</button>
+            </form>
         </div>
     </section>
 </main>

@@ -1,8 +1,8 @@
 spring:
   datasource:
-    url: ${YIMU_TEST_DB_URL:jdbc:mysql://127.0.0.1:3306/yimu_aps_test?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}
-    username: ${YIMU_TEST_DB_USERNAME:}
-    password: ${YIMU_TEST_DB_PASSWORD:}
+    url: ${APS_TEST_DB_URL:jdbc:mysql://127.0.0.1:3306/machining_aps_test?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}
+    username: ${APS_TEST_DB_USERNAME:}
+    password: ${APS_TEST_DB_PASSWORD:}
     hikari:
       maximum-pool-size: 5
       minimum-idle: 1
@@ -12,3 +12,6 @@ spring:
 
 app:
   seed-demo: true
+  seed-demo-users: true
+  demo-users:
+    confirm-insecure: true

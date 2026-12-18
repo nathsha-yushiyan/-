@@ -137,7 +137,7 @@ body:not([data-role]) [data-roles] { display: none !important; }
 .hours-edit-table { display: flex; flex-direction: column; gap: 8px; }
 .hours-edit-head, .hours-edit-row {
     display: grid;
-    grid-template-columns: minmax(150px, 1.5fr) minmax(80px, .8fr) 120px 120px;
+    grid-template-columns: minmax(150px, 1.5fr) minmax(80px, .8fr) minmax(140px, 1fr) 120px 120px;
     align-items: center;
     gap: 10px;
 }
@@ -205,7 +205,7 @@ body:not([data-role]) [data-roles] { display: none !important; }
     .hours-edit-head { display: none; }
     .hours-edit-row { grid-template-columns: 1fr 1fr; gap: 9px; }
     .hours-edit-row > div:first-child, .hours-edit-row > div:nth-child(2) { grid-column: 1 / -1; }
-    .hours-edit-row input { font-size: 16px; }
+    .hours-edit-row input, .hours-edit-row select { font-size: 16px; }
     .util-cell { min-width: 120px; }
     .report-filters { justify-content: flex-start; width: 100%; }
     .report-filters .input { width: 100%; flex: 1 1 220px; font-size: 16px; }
